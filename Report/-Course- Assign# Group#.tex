@@ -1,0 +1,321 @@
+%%%%%%%% Introduction to Deep Learning - Assignment 2 %%%%%%%%%%%%%%%%%%%%%%%%%
+%% Generative Models and Sequence Modelling with PyTorch.
+%% Task 1: generative models (CAE, VAE and GAN) on our own 64x64 image set.
+%% Task 2: encoder-decoder LSTMs for two-digit addition and subtraction, with
+%% text and MNIST image sequences as input and output.
+%% Built on the ICML 2026 template (example_paper.tex).
+%% Compile with: pdflatex, bibtex, pdflatex, pdflatex.
+%%
+%% Space plan: at most 10 pages in total, References included (the course
+%% counts the whole PDF). Each task has a "Task #" subsection in every
+%% section except the abstract, introduction and conclusion; the
+%% limitations and future work of both tasks are in the conclusion.
+%% Rough page budget: abstract and introduction 0.75, theory 2, experiments
+%% 1.5, results 2.5 (sample grids and generated sequences included),
+%% discussion 1.5, conclusion 0.5, references 1. Each task gets about half
+%% of every section, which leaves a quarter page spare.
+
+\documentclass{article}
+
+% Packages recommended by the template, loaded before icml2026.
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{booktabs} % for professional tables
+\usepackage{array} % ragged-right text cells in the generative models table
+% hyperref makes hyperlinks in the resulting PDF.
+% If your build breaks (sometimes temporarily if a hyperlink spans a page)
+% please comment out the following usepackage line and replace
+% \usepackage{icml2026} with \usepackage[nohyperref]{icml2026} above.
+\usepackage{hyperref}
+\usepackage[normalem]{ulem} % loads ulem but preserves \emph as italics
+
+% Attempt to make hyperref and algorithmic work together better:
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\newcommand{\algorithmautorefname}{Algorithm}
+
+% Use the following line for the initial blind version submitted for review:
+%\usepackage{icml2026}
+
+% For preprint, use
+% (a course report is not an ICML paper: real authors are shown, and the
+% footnote ends with "Preprint. <date>." instead of the ICML proceedings line)
+\usepackage[preprint]{icml2026}
+
+% If accepted, instead use the following line for the camera-ready submission:
+%\usepackage[accepted]{icml2026}
+
+
+% For theorems and such
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{ dsfont }
+
+
+
+
+% preamble.tex belongs to the one-column assignment (geometry, lmodern, its
+% own hyperref options) and breaks the ICML layout, so it is not loaded here.
+% \input{preamble}
+
+\icmltitlerunning{Generative Models and Recurrent Networks for Images and Arithmetic}
+
+\begin{document}
+
+\twocolumn[
+\icmltitle{Generative Models and Recurrent Networks for Images and Arithmetic}
+
+\begin{icmlauthorlist}
+\icmlauthor{Ali Momen}{leiden}
+\icmlauthor{Maria Garro}{leiden}
+\end{icmlauthorlist}
+
+\icmlaffiliation{leiden}{Department of Computer Science, Leiden University, Leiden, Netherlands}
+
+\icmlcorrespondingauthor{Ali Momen}{a.momen@umail.leidenuniv.nl}
+\icmlcorrespondingauthor{Maria Garro}{m.garro@umail.leidenuniv.nl}
+
+\icmlkeywords{}
+
+\vskip 0.3in
+]
+
+% Footnote in the first column with the affiliation and the emails.
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}\label{sec:introduction}
+
+% Conflict of Interest Disclosure (ICML 2026 author instructions):
+% "Conflicts of interest must be disclosed in a paragraph titled Conflict of
+% Interest Disclosure appearing as the last paragraph of introduction."
+% "If you do not have any financial conflicts of interest, do not include
+% this paragraph." Example: "The author <author initials> is employed by
+% <company>, which leads the development of <model name>, which was among the
+% ones evaluated in this paper."
+% \paragraph{Conflict of Interest Disclosure.}
+% Conflict of Interest Disclosure
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Theory}\label{sec:theory}
+
+\subsection{Task 1}\label{sec:theory-task1}
+
+\subsubsection{Task 1.1: Convolutional Autoencoder}
+\label{sec:theory-task1-1}
+
+\subsubsection{Task 1.2: Variational Autoencoder}
+\label{sec:theory-task1-2}
+
+\subsubsection{Task 1.3: Generative Adversarial Network}
+\label{sec:theory-task1-3}
+
+\subsubsection{Task 1.4: Latent Space Exploration}
+\label{sec:theory-task1-4}
+
+\subsection{Task 2}
+\label{sec:theory-task2}
+
+\subsubsection{Task 2.1: Generalization vs.\ Memorization}
+\label{sec:theory-task2-1}
+
+\subsubsection{Task 2.2: Image-to-Text Model}
+\label{sec:theory-task2-2}
+
+\subsubsection{Task 2.3: Text-to-Image Model}
+\label{sec:theory-task2-3}
+
+\subsubsection{Task 2.4: Multi-Layer Architectures}
+\label{sec:theory-task2-4}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experiments}\label{sec:experiments}
+
+\subsection{Task 1}
+\label{sec:experiments-task1}
+
+% Required by the assignment: a link to our image dataset with a short
+% description; images resized or cropped to 64x64x3.
+\paragraph{Data.}
+
+\subsubsection{Task 1.1: Convolutional Autoencoder}
+\label{sec:experiments-task1-1}
+
+\subsubsection{Task 1.2: Variational Autoencoder}
+\label{sec:experiments-task1-2}
+
+\subsubsection{Task 1.3: Generative Adversarial Network}
+\label{sec:experiments-task1-3}
+
+\subsubsection{Task 1.4: Latent Space Exploration}
+\label{sec:experiments-task1-4}
+
+\subsection{Task 2}
+\label{sec:experiments-task2}
+
+% First item of the assignment's Task 2 list: the data generation and one-hot
+% encoding, and the tensor shapes and roles of the encoder and decoder LSTMs
+% of the provided Text2TextRNN.
+\paragraph{Data pipeline and reference model.}
+
+\subsubsection{Task 2.1: Generalization vs.\ Memorization}
+\label{sec:experiments-task2-1}
+
+\subsubsection{Task 2.2: Image-to-Text Model}
+\label{sec:experiments-task2-2}
+
+\subsubsection{Task 2.3: Text-to-Image Model}
+\label{sec:experiments-task2-3}
+
+\subsubsection{Task 2.4: Multi-Layer Architectures}
+\label{sec:experiments-task2-4}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results}\label{sec:results}
+
+\subsection{Task 1}\label{sec:results-task1}
+
+\subsubsection{Task 1.1: Convolutional Autoencoder}
+\label{sec:results-task1-1}
+
+\subsubsection{Task 1.2: Variational Autoencoder}
+\label{sec:results-task1-2}
+
+\subsubsection{Task 1.3: Generative Adversarial Network}
+\label{sec:results-task1-3}
+
+\subsubsection{Task 1.4: Latent Space Exploration}
+\label{sec:results-task1-4}
+
+\subsection{Task 2}
+\label{sec:results-task2}
+
+\subsubsection{Task 2.1: Generalization vs.\ Memorization}
+\label{sec:results-task2-1}
+
+\subsubsection{Task 2.2: Image-to-Text Model}
+\label{sec:results-task2-2}
+
+\subsubsection{Task 2.3: Text-to-Image Model}
+\label{sec:results-task2-3}
+
+\subsubsection{Task 2.4: Multi-Layer Architectures}
+\label{sec:results-task2-4}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Task 1}\label{sec:discussion-task1}
+% Comparison of CAE, VAE and GAN by criterion, as the assignment asks:
+% working principles, loss functions, training stability and sample quality.
+% The paragraphs below refer to Table~\ref{tab:gen-comparison}; its tbd cells
+% are filled from our runs.
+
+\begin{table}[t]
+\caption{CAE \citep{masci2011}, VAE \citep{kingma2014} and GAN \citep{goodfellow2014} side by side. The first six rows follow from the model definitions, the last three from our runs (Section~\ref{sec:results-task1}). KL: Kullback-Leibler divergence, BCE: binary cross-entropy.}
+\label{tab:gen-comparison}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\setlength{\extrarowheight}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\columnwidth}*{3}{>{\raggedright\arraybackslash}p{0.23\columnwidth}}@{}}
+\toprule
+ & CAE & VAE & GAN \\
+\midrule
+Networks & conv encoder, transposed-conv decoder & same, encoder gives $\boldsymbol{\mu}$ and $\boldsymbol{\sigma}$ & generator and discriminator \\
+Latent code & deterministic, $\mathbf{z}=f(\mathbf{x})$ & sampled, $\mathbf{z}=\boldsymbol{\mu}+\boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$ & noise input of the generator \\
+Prior on $\mathbf{z}$ & none & $\mathcal{N}(\mathbf{0},\mathbf{I})$ through the KL term & $\mathcal{N}(\mathbf{0},\mathbf{I})$ by construction \\
+New images & no prior to sample from & decode $\mathbf{z}\sim\mathcal{N}(\mathbf{0},\mathbf{I})$ & generate from $\mathbf{z}\sim\mathcal{N}(\mathbf{0},\mathbf{I})$ \\
+Loss & reconstruction & reconstruction + KL & adversarial BCE, one for each network \\
+Optimization & one optimizer & one optimizer & two Adam optimizers, alternating steps \\
+\midrule
+Training stability & \textit{tbd} & \textit{tbd} & \textit{tbd} \\
+Sample quality & \textit{tbd} & \textit{tbd} & \textit{tbd} \\
+Interpolation & \textit{tbd} & \textit{tbd} & \textit{tbd} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Working principles.}
+
+\paragraph{Loss functions.}
+
+\paragraph{Training stability.}
+
+\paragraph{Sample quality.}
+
+\paragraph{Latent space.}
+
+\subsection{Task 2}
+\label{sec:discussion-task2}
+
+\subsubsection{Task 2.1: Generalization vs.\ Memorization}
+\label{sec:discussion-task2-1}
+
+\subsubsection{Task 2.2: Image-to-Text Model}
+\label{sec:discussion-task2-2}
+
+\subsubsection{Task 2.3: Text-to-Image Model}
+\label{sec:discussion-task2-3}
+
+\subsubsection{Task 2.4: Multi-Layer Architectures}
+\label{sec:discussion-task2-4}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusion}\label{sec:conclusion}
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\subsection{Future Work}
+\label{sec:future-work}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Required by the course's report-writing guidelines.
+\section*{Contributions}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Software and Data (optional; text from the ICML 2026 example paper):
+% If a paper is accepted, we strongly encourage the publication of software and
+% data with the camera-ready version of the paper whenever appropriate. This can
+% be done by including a URL in the camera-ready copy. However, do not include
+% URLs that reveal your institution or identity in your submission for review.
+% Instead, provide an anonymous URL or upload the material as "Supplementary
+% Material" into the OpenReview reviewing system. Note that reviewers are not
+% required to look at this material when writing their review.
+% \section*{Software and Data}
+% Software and Data
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Acknowledgements should only appear in the accepted version.
+% Text from the ICML 2026 example paper: Do not include acknowledgements in the
+% initial version of the paper submitted for blind review. If a paper is
+% accepted, the final camera-ready version can (and usually should) include
+% acknowledgements. Such acknowledgements should be placed at the end of the
+% section, in an unnumbered section that does not count towards the paper page
+% limit. Typically, this will include thanks to reviewers who gave useful
+% comments, to colleagues who contributed to the ideas, and to funding agencies
+% and corporate sponsors that provided financial support.
+% \section*{Acknowledgements}
+% Acknowledgements
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% REFERENCES: right after the conclusion, no page of their own (the 10 pages
+% include them).
+% In the unusual situation where you want a paper to appear in the
+% references without citing it in the main text, use \nocite
+% (\nocite{*} lists every entry of bibliography.bib; without any citation
+% BibTeX stops with "I found no \citation commands")
+%\nocite{*}
+\clearpage
+\bibliography{bibliography}
+\bibliographystyle{icml2026}
+
+
+\end{document}

@@ -1,0 +1,183 @@
+%%%%%%%% Introduction to Deep Learning - Assignment 0 %%%%%%%%%%%%%%%%%%%%%%%%%
+%% Built on the ICML 2026 template (example_paper.tex).
+%% Compile with: pdflatex, bibtex, pdflatex, pdflatex.
+%%
+%% Space plan (assignment limit: 3-5 pages; References and Appendix are not
+%% counted): Task 1 takes about 3 pages including title, abstract and
+%% introduction. That leaves about 1.25 pages for Task 2 and about 0.75
+%% pages for the optional Task 3. Each later task adds a "Task #" subsection
+%% to every section.
+
+\documentclass{article}
+
+% Packages recommended by the template, loaded before icml2026.
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs} % for professional tables
+% hyperref makes hyperlinks in the resulting PDF.
+% If your build breaks (sometimes temporarily if a hyperlink spans a page)
+% please comment out the following usepackage line and replace
+% \usepackage{icml2026} with \usepackage[nohyperref]{icml2026} above.
+\usepackage{hyperref}
+\usepackage[normalem]{ulem} % loads ulem but preserves \emph as italics
+
+% Attempt to make hyperref and algorithmic work together better:
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\newcommand{\algorithmautorefname}{Algorithm}
+
+% Use the following line for the initial blind version submitted for review:
+% \usepackage{icml2026}
+
+% For preprint, use
+% (a course report is not an ICML paper: real authors are shown, and the
+% footnote ends with "Preprint. <date>." instead of the ICML proceedings line)
+\usepackage[preprint]{icml2026}
+
+% If accepted, instead use the following line for the camera-ready submission:
+% \usepackage[accepted]{icml2026}
+
+
+% For theorems and such
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{ dsfont }
+
+
+
+
+% preamble.tex belongs to the one-column assignment (geometry, lmodern, its
+% own hyperref options) and breaks the ICML layout, so it is not loaded here.
+% \input{preamble}
+
+\icmltitlerunning{Title}
+
+% \startpartwithhead{<part>}: starts <part> (References, Appendix) on a fresh
+% page, in the left column, with <part> alone as the running head.
+\newcommand{\startpartwithhead}[1]{%
+  \clearpage
+  \fancyhead[C]{\small\bf #1}% same command icml2026.sty uses for the running title
+}
+
+\begin{document}
+
+\twocolumn[
+\icmltitle{Title}
+
+\begin{icmlauthorlist}
+\icmlauthor{Ali Momen}{leiden}
+\icmlauthor{Shuxin}{leiden}
+\end{icmlauthorlist}
+
+\icmlaffiliation{leiden}{Department of Computer Science, Leiden University, Leiden, Netherlands}
+
+\icmlcorrespondingauthor{Ali Momen}{amomen@gmail.com}
+\icmlcorrespondingauthor{Shuxin}{shuxin@email.com}
+
+
+\icmlkeywords{Nearest mean classifier, k-nearest neighbours, PCA, t-SNE, UMAP, MNIST}
+
+\vskip 0.3in
+]
+
+% Footnote in the first column with the affiliation and the emails.
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+Abstract
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}\label{sec:introduction}
+
+Introduction
+
+% Conflict of Interest Disclosure (ICML 2026 author instructions):
+% "Conflicts of interest must be disclosed in a paragraph titled Conflict of
+% Interest Disclosure appearing as the last paragraph of introduction."
+% "If you do not have any financial conflicts of interest, do not include
+% this paragraph." Example: "The author <author initials> is employed by
+% <company>, which leads the development of <model name>, which was among the
+% ones evaluated in this paper."
+% \paragraph{Conflict of Interest Disclosure.}
+% Conflict of Interest Disclosure
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Theory}\label{sec:theory}
+
+Theory
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experiments}\label{sec:experiments}
+Experiments
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results}\label{sec:results}
+
+Results
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Discussion}\label{sec:discussion}
+
+Discussion
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusion}\label{sec:conclusion}
+Conclusion
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Software and Data (optional; text from the ICML 2026 example paper):
+% If a paper is accepted, we strongly encourage the publication of software and
+% data with the camera-ready version of the paper whenever appropriate. This can
+% be done by including a URL in the camera-ready copy. However, do not include
+% URLs that reveal your institution or identity in your submission for review.
+% Instead, provide an anonymous URL or upload the material as "Supplementary
+% Material" into the OpenReview reviewing system. Note that reviewers are not
+% required to look at this material when writing their review.
+% \section*{Software and Data}
+% Software and Data
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Acknowledgements should only appear in the accepted version.
+% Text from the ICML 2026 example paper: Do not include acknowledgements in the
+% initial version of the paper submitted for blind review. If a paper is
+% accepted, the final camera-ready version can (and usually should) include
+% acknowledgements. Such acknowledgements should be placed at the end of the
+% section, in an unnumbered section that does not count towards the paper page
+% limit. Typically, this will include thanks to reviewers who gave useful
+% comments, to colleagues who contributed to the ideas, and to funding agencies
+% and corporate sponsors that provided financial support.
+% \section*{Acknowledgements}
+% Acknowledgements
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ICML 2026: required, unnumbered, at the end of the paper before References
+% (it does not count toward the page limit).
+\section*{Impact Statement}
+Impact Statement
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% REFERENCES: fresh page, first column, titled "References".
+\startpartwithhead{References}
+\raggedbottom
+% In the unusual situation where you want a paper to appear in the
+% references without citing it in the main text, use \nocite
+% (\nocite{*} lists every entry of bibliography.bib; without any citation
+% BibTeX stops with "I found no \citation commands")
+\nocite{*}
+\bibliography{bibliography}
+\bibliographystyle{icml2026}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% APPENDIX: fresh page, titled "Appendix".
+\startpartwithhead{Appendix}
+\section*{Appendix}
+\appendix{}
+% \useappendixheadings  % defined in preamble.tex; ICML already prints "A."
+\section{Source Code}
+\label{app:source-code}
+
+Source Code
+
+\end{document}

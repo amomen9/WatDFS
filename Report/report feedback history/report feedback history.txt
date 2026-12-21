@@ -1,0 +1,229 @@
+# Report checklist, generalized from 4 rounds of feedback
+
+**Paste this together with any future report, its assignment instructions, and the rubric (if there is one).**
+**If the assignment instructions conflict with this checklist, the assignment instructions win.**
+
+## 1. How Claude should use this checklist
+1. **Build a compliance table from the assignment instructions.** Include every "must", every limit, every required figure, and every task-checklist item.
+2. **Run every check ID in section 3.** Mark each one Pass / Partly / Fail / N/A and give the page or section where it applies.
+3. **Rank the fixes by rubric weight × size of the gap.** If the new rubric has different sections, map them onto the groups below and use the new weights.
+4. **Give concrete fixes.** Write the rewritten sentence, the missing equation, or the exact figure change.
+5. **Check again after the revision**, until every critical ID passes.
+
+```mermaid
+flowchart TD
+    A["Inputs: assignment instructions, rubric, report, code"] --> B["R: compliance table from assignment instructions"]
+    B --> C["Run checks T, E, D, I, C, W"]
+    C --> D["Mark each ID: Pass / Partly / Fail / N/A + location"]
+    D --> E["Rank fixes by rubric weight x gap"]
+    E --> F["Concrete fixes: rewritten text, equations, figure changes"]
+    F --> G["Author revises report"]
+    G --> H{"All critical IDs pass?"}
+    H -- "No" --> C
+    H -- "Yes" --> I["Final pass: limits, citations, README command, clean code"]
+```
+
+**Output format for each check:** a table with columns ID | Status | Location | Fix, followed by the top 5 fixes ranked by weight.
+
+## 2. Priority weights, taken from where the grade was lost
+
+| Rank | Rubric section | Weight (% of total grade) | Share of all lost grade | Share of own section's grade lost |
+|---|---|---|---|---|
+| 1 | Background/Theory | 25% | 35% | 26.5% |
+| 2 | Experiments & results | 30% | 34% | 21.3% |
+| 3 | Discussion | 5% | 14% | 54.5% |
+| 4 | Introduction | 5% | 10.5% | 39.5% |
+| 5 | Code | 20% | 5% | 4.5% |
+| 6 | Academic Writing | 5% | 1.5% | 5.5% |
+
+- **Theory and Experiments hold most of the grade.** Most mistakes happened there.
+- **Discussion and Introduction are the cheapest wins.** They are small, but about half of their grade was lost.
+
+## 3. Checks
+
+### R - Assignment compliance (check first; some failures are fatal)
+- **R1 - Every task-checklist item is answered in the main text, under a heading that is easy to find.**
+  - *Ex:* map "Task 1.2 → Section 2.3" explicitly.
+- **R2 - Use the required chapter structure and chapter names.**
+  - *Ex:* Discussion = results + weaknesses; Conclusion = reflection on own work + future work, if that is what the assignment lists.
+- **R3 - Respect every length limit.** This covers the total page count, the abstract, the theory, the setup description, and the pseudocode line count.
+  - **The appendix holds extras only.** Anything graded must also be in the main text, because the report must be self-contained.
+  - **The page limit is strict from Assignment 1 on.** 8 pages were tolerated for Assignment 0 only.
+- **R4 - Use the required template.**
+- **R5 - Name, explain, and reference every extra technique or trick used in the code.**
+  - **Also list common techniques you did not use.** An unexplained trick can be treated as copying and fail the assignment.
+  - *Ex:* "We use mini-batching (ref). We do not use gradient clipping or normalization."
+- **R6 - Run the required budget (steps, repetitions), or justify any cut in the text and discuss its effect.**
+- **R7 - Include every required comparison.** This means the provided baseline and your own earlier results, in a single graph when the assignment asks for one.
+- **R8 - Submit the complete package.** This means source code, a requirements file, and a README with one command per experiment that runs on the target machine.
+
+### T - Background/Theory
+- **T1 - All core equations are in the main text.** This includes the objective or loss, the update rules, the targets, and the estimators. None of these may live only in the appendix.
+- **T2 - Motivate each equation; do not just state it.** Say where it comes from, why each term is there, and give a one-line intuition.
+  - *Ex:* "Starting from Eq. 1, replacing X by Y gives Eq. 2. The limit term keeps each update small, which prevents instability."
+- **T3 - Make every definition exact.** Name the precise quantity and avoid vague phrases.
+  - *Ex:* "value of the current policy" vs. "optimal value"; never "the value at the start" without saying of what.
+- **T4 - Define each symbol at first use and use one symbol per concept everywhere.** This applies to the text, the pseudocode, and the figures.
+  - *Ex:* do not switch between n and ñ.
+- **T5 - Give each component its own subsection, and place the algorithm box after all its components.**
+  - *Ex:* 2.1 base method → 2.2 add-on A → 2.3 add-on B → 2.4 full algorithm.
+- **T6 - Keep pseudocode symbolic and concise.** It should cite equation numbers and match both the equations and the code.
+  - **Every update must be well-formed** [80%-guess]: parameter ← parameter − rate × ∇loss, not × loss.
+- **T7 - Relate the method to simpler or earlier methods.** State the differences and the special cases where it reduces to them.
+  - *Ex:* "With K = 1 this reduces to method Z."
+- **T8 - The Theory section contains theory only.** Setup, parameter values, and results belong in Experiments.
+
+### E - Experiments & results
+- **E1 - Describe the setup fully, before the results.** This means the task or data (briefly), a separate and fixed evaluation procedure, the budget, the repetitions, and all parameters, including those of the baselines.
+- **E2 - Use multiple independent runs, and show and define the uncertainty.** State what the band is (std, standard error, or CI level) and n. Justify any non-standard choice.
+- **E3 - Use the same evaluation procedure for every compared method** [85%-guess]. This means the same interval, the same count, and the same smoothing. Otherwise the gaps between methods may be artifacts.
+- **E4 - Sweep one factor at a time.** Keep all other parameters fixed and state their values. Test at least 3 values (low / medium / high).
+- **E5 - Verify that every variant works before you report it.** A variant that looks oddly weak is often a bug, so test it against a trivial case.
+- **E6 - Compute every reference line correctly.** If any result beats the "optimum", explain it or fix it.
+  - A common cause is an optimum computed with a loose tolerance [75%-guess].
+- **E7 - Put curves that are meant to be compared into one figure.**
+- **E8 - Make legend, caption, and axis labels match the plotted data** [85%-guess for the axis part].
+  - *Ex:* x-axis labeled "Timestep" on a plot whose x-axis is really "run index" is a mistake.
+- **E9 - Keep figures readable.** State the smoothing, avoid overcrowding, give each method the same color in every figure, and use one style throughout [75%-guess for colors/style].
+  - Write self-contained captions: what is shown, n, what the band means, the smoothing, and the fixed parameters.
+  - **Make plots and confusion matrices big enough that labels, ticks and cell values can be read without zooming.** This was flagged in Assignment 0.
+    - **Fix figure size in the code, not after export.** Set **figsize** to the real width in the template (about 3.25 in for one column, 6.75 in for full width), use 8-9 pt fonts, and set **annot_kws** for the cell numbers in confusion matrices. Save as PDF (vector) so nothing gets blurry when LaTeX scales it.
+    - Bigger figures cost pages (see R3), so put related panels into one subplot grid instead of separate figures.
+    - *Ex:* print one page at 100%. If a label can't be read on paper, it fails this check.
+- **E10 - Do not use a plot for what one sentence can say** [70%-guess].
+  - *Ex:* all methods flat at the maximum → one sentence or one table row.
+- **E11 - Explain "why", not only "what", and address every anomaly.** Anomalies include a method that does not learn, a result above a bound, instability, or a non-monotonic trend.
+- **E12 - Add extra experiments when they reveal something, and interpret results through theory.**
+  - *Ex:* relax a cap or ceiling to expose differences it was hiding; explain parameter effects through the bias-variance trade-off.
+
+### D - Discussion
+- **D1 - Use an explicit "Limitations" subheading.** Cover weak statistics (few runs), limited generality, omitted techniques, and budget cuts.
+- **D2 - Use an explicit "Future work" subheading with concrete, testable steps, each tied to one limitation.**
+  - *Ex:* "Only 5 runs → repeat with 20 runs to separate overlapping configurations."
+  - *Ex:* "Add omitted technique X alone to measure its contribution."
+- **D3 - Never bury limitations or future work inside result paragraphs** [75%-guess]. A future-work sentence placed there was not credited.
+- **D4 - Make the Conclusion reflect on your own work.** Say what was learned; do not just repeat the results.
+
+### I - Abstract & Introduction
+- **I1 - Place the work relative to earlier or simpler methods.**
+- **I2 - Name the concrete challenge(s) the method solves.**
+- **I3 - Give the intuition that links each mechanism to the challenge it solves.**
+  - *Ex:* "Data are used once → reuse each batch several times."
+  - *Ex:* "Large updates destabilize → cap the update size."
+- **I4 - State the study's question and why the experiments answer it.**
+  - *Ex:* "We test how parameters A and B, and add-ons X and Y, affect stability."
+- **I5 - Make the abstract state the goal, the method, the key numbers found, and the conclusion** [85%-guess].
+  - *Ex:* "we observe how X performs" → "X reaches the maximum in 40% fewer steps than Y."
+- **I6 - Keep digressions out of the Introduction** [75%-guess]. Move long side-notes to Theory.
+
+### C - Code
+- **C1 - The code implements exactly the pseudocode and the report's list of techniques.**
+- **C2 - Provide one documented entry point and one command per experiment, plus a README and a requirements file.** It must run on a clean target machine.
+- **C3 - Remove commented-out code, dead code paths, and duplicate comments.** Version control keeps the history.
+- **C4 - Separate modules clearly and give each function a docstring.**
+- **C5 - Save the configuration of every reported run (parameters, seeds), so every figure can be reproduced.**
+
+### W - Academic writing
+- **W1 - Use a formal tone, with "we" in group work.**
+  - *Ex:* "Let's now go over the setup" → "This section describes the setup."
+  - *Ex:* "I believe…" → "We expect… because…"
+- **W2 - Keep sentences short and give each paragraph one idea.** Avoid long compound sentences and long parentheticals.
+- **W3 - Make every citation resolve, so no "(?)" appears.**
+  - Every cited work must be in the reference list.
+  - Remove duplicate and uncited entries [75%-guess].
+- **W4 - Make sure equations render cleanly.** Watch subscripts and fractions.
+- **W5 - Keep claims consistent across sections, and make numbers in the text match the figures and tables** [85%-guess].
+  - *Ex:* the Conclusion says "adds no extra parameters" while Theory introduces a tunable one.
+- **W6 - Leave no placeholders or empty headings, and make the running title match the title** [70%-guess].
+
+**Tags like [80%-guess] mark checks drawn from my own reading of the reports rather than from the feedback.** The number is my confidence that the check matters for the grade.
+
+
+
+
+### Another feedback (feedback date: 19 October 2026 16:02)
+Submission feedback. A few points could be improved:
+- The plots and confusion matrices are quite small, making their labels and values difficult to read.
+
+**Mapped to checks:** E9 (figure readability), R3 (length limit).
+
+
+
+### Another feedback (Introduction to Deep Learning course assignment 1)
+{
+Clarity and Readability: can you easily follow the story and understand what the authors wanted to communicate?
+The report is dense and relies on cross-referencing: Table 3 lists values as “1st/2nd/3rd” in the order of Table 1 instead of labelling them. The abstract doesn’t state any results. Several supporting results (tuned-vs-baseline curves, the resolution study, the 150 × 150 finals) were moved to the notebooks rather than summarised in the report.
+
+Completeness: were all tasks listed in the assignment fully addressed.
+All tasks that were listed in the assignment were fully addressed.
+
+Validity: do you believe that the results are valid? Are they consistent with your expectations?
+The results are valid and reported metrics are within the expected ranges. Notebook/code content agrees with what is presented in the report.
+
+Reflection: are the observations and conclusions made in the paper properly supported by experiments? Are some interesting, unexpected insights presented?
+Observations and conclusions made in the paper are well-grounded and properly supported by experiments. Some interesting, original insights were presented.
+
+Technical correctness: is the report neatly formatted, spell-checked, tables and figures contain informative captions, etc?
+The text refers to an “appendix HPO baseline”, but the report has no appendix. The title of Figure 3 shows an internal script name (“A1_T1_2_2 cifar10 cnn Overfitting…”). A few sentences are awkward (“so much save in the number of parameters”, “equal hyperparameters”).
+
+Task 2: Tell-the-time problem
+The backbone depth (B = 4) and kernel size (k = 3) were fixed in all Task 2 sweeps, and all sweeps were run at 75 × 75 only. The report doesn’t say how the “tuned reference” configuration was obtained, so the one-at-a-time sweeps start from an undocumented point. The sin/cos encoding was not implemented, so no bonus is awarded for it.
+
+Overall Feedback
+Task 2 (hyperparameter tuning, 1.75 / 2.0): The backbone depth (B = 4) and kernel size (k = 3) were fixed in all Task 2 sweeps, and all sweeps were run at 75 × 75 only. The report doesn’t say how the “tuned reference” configuration was obtained, so the one-at-a-time sweeps start from an undocumented point. The sin/cos encoding was not implemented, so no bonus is awarded for it.
+
+Clarity (-0.25): The report is dense and relies on cross-referencing: Table 3 lists values as “1st/2nd/3rd” in the order of Table 1 instead of labelling them. The abstract doesn’t state any results. Several supporting results (tuned-vs-baseline curves, the resolution study, the 150 × 150 finals) were moved to the notebooks rather than summarised in the report.
+
+Technical correctness (-0.25): The text refers to an “appendix HPO baseline”, but the report has no appendix. The title of Figure 3 shows an internal script name (“A1_T1_2_2 cifar10 cnn Overfitting…”). A few sentences are awkward (“so much save in the number of parameters”, “equal hyperparameters”).
+}
+
+### Another feedback (Somebody else's Introduction to Deep Learning course assignment 1)
+{
+Clarity and Readability:
+can you easily follow the story and understand what the authors wanted to communicate?
+The story is sometimes difficult to follow, in some cases it is not entirely clear what the authors wanted to communicate.
+
+Completeness: were all tasks listed in the assignment fully addressed.
+A significant portion of subtasks that were listed in the assignment were not fully addressed.
+
+Validity:
+do you believe that the results are valid? Are they consistent with your expectations?
+The results are valid and reported metrics are within the expected ranges. Notebook/code content agrees with what is presented in the report.
+
+Reflection:
+are the observations and conclusions made in the paper properly supported by experiments? Are some interesting, unexpected insights presented?
+Observations and conclusions made in the paper are well-grounded and properly supported by experiments. Some interesting, original insights were presented.
+
+Technical correctness:
+is the report neatly formatted, spell-checked, tables and figures contain informative captions, etc?
+The report is mostly neatly formatted, but there are a few spelling errors and some of the table captions could be more informative.
+
+Overall Feedback
+Good job on the report and code. You explored all three Task 2 formulations, including both pure regression and mixed classification-regression multi-head models. Your discussion also shows honesty about mistakes made during training. Bonus: +1 for achieving a CSE below 5 minutes.
+
+However, there are several gaps in completeness and experimental setup. In Task 1, none of the CNN hyperparameter experiments from your code were reported, and you missed transferring your top-3 Fashion-MNIST configurations to CIFAR-10. You do not mention dataset splits/shuffling and the label conversion formulas. Mismatch between the code and the report like learning rates and layer counts, and captions are missing for all tables.
+}
+
+
+### Another feedback (text mining course: assignment 1)
+Great that you have reported the execution time alongside the evaluation metrics. The discussion is
+ also very detailed and insightful! Just a few points to consider for the next assignment. Although
+ the explanations in your Jupyter notebook are nice, they are not necessary, so you can save your time
+ for the next assignment. Additionally, much of the code for this assignment should have been adapted
+ from the tutorial with only minimal changes. If that is the case, the use of Claude may not have been
+ necessary. I understand that you want to produce a polished report and well-organized code; however,
+ generally, keeping the code simple and making only the necessary changes is the better approach.
+ Consider carefully whether AI assistance is even needed for a particular task and whether it adds
+ meaningful value.
+(detail: Do not mention the use of ICML template in the report)
+
+### Another feedback (text mining course: assignment 2)
+Good job! I really liked that you included the limitations of your work and ideas for future work. It's
+ also nice that you went into detail about the methodology for each task, which is generally good practice.
+ However, since this level of detail isn't required for this assignment, you can keep it a bit shorter.
+ I would also avoid splitting every section by task number. Instead, try to make the results and discussion
+ flow more naturally, using descriptive subsections where needed.
+You mention that you checked the report with respect to the ICML guidelines. This was by no means needed and
+ ICML is not necessarily relevant to the TM course. We suspect this is an AI hallucination or something you
+ copied from a different course. For the final assignment, please be careful with this.
+ 

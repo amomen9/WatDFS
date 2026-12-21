@@ -1,0 +1,99 @@
+%% ===========================================================================
+%%  Social Network Analysis for Computer Scientists (SNACS)
+%%  Assignment 1
+%%
+%%  Authors: Ali Momen (s4993128), Maria, Alessandro
+%%           (equal contribution, listed in the same order as in
+%%           tex_multi-contributors.tex)
+%%
+%%  Build  : pdflatex "Ali Momen (s4993128) - SNACS Assignment1.tex"
+%%           (run twice so that cross-references resolve)
+%%
+%%  Layout : preamble.tex          -- packages, page setup, shared macros
+%%           sections/*.tex        -- one file per question
+%%           figures/              -- images referenced by \includegraphics
+%% ===========================================================================
+
+\documentclass[11pt,letterpaper]{article}
+
+\input{preamble}
+
+% --- Document metadata -----------------------------------------------------
+\title{Social Network Analysis for Computer Scientists\\[0.4em]
+       \large Assignment 1}
+
+% Equal contribution: every author carries the same "*" mark, and the one
+% "*Equal contribution." note is printed at the bottom of the title page
+% (right after \maketitle), the same way icml2026.sty's
+% \icmlEqualContribution does it in the two-column version.
+\newcommand{\equalmark}{\textsuperscript{*}}
+
+\author{%
+  Ali Momen\equalmark \\ \texttt{s4993128}
+  \and
+  Maria\equalmark % \\ \texttt{<student number>}
+  \and
+  Alessandro\equalmark % \\ \texttt{<student number>}
+}
+\date{\today}
+
+\hypersetup{
+  pdftitle={SNACS Assignment 1},
+  pdfauthor={Ali Momen (s4993128), Maria, Alessandro},
+  pdfsubject={Social Network Analysis for Computer Scientists},
+}
+
+% --- Footer: affiliation on every page ---------------------------------------
+% \maketitle and \appendixpage switch to the "plain" style, so the footer is
+% put into "plain" itself; that way the title page gets it as well.
+% All three authors share the Leiden affiliation. As in
+% tex_multi-contributors.tex only Ali Momen is the corresponding author;
+% the other emails can be added after his, e.g.
+%   \,|\, \href{mailto:<email>}{<email>}
+\usepackage{fancyhdr}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\footrulewidth}{0.4pt}%
+  \fancyfoot[L]{\footnotesize Department of Computer Science, Leiden University,
+    Leiden, Netherlands \,|\, \href{mailto:amomen@gmail.com}{amomen@gmail.com}}%
+  \fancyfoot[R]{\footnotesize\thepage}%
+}
+\pagestyle{plain}
+
+\begin{document}
+
+\maketitle
+
+% "*Equal contribution." at the foot of the title page. \thefootnote is
+% emptied inside the group so the note gets no footnote number of its own
+% and later footnotes still start at 1. NoHyper stops hyperref from trying
+% to put a link anchor on that empty number.
+\begin{NoHyper}
+{\renewcommand{\thefootnote}{}%
+ \footnotetext{\equalmark Equal contribution.}}
+\end{NoHyper}
+
+% --- Questions -------------------------------------------------------------
+% sections/neighborhoods.tex was deleted, so it is not loaded any more
+% \input{sections/neighborhoods}
+
+% Add further question files here as the assignment grows, e.g.
+% \input{sections/question2}
+% \input{sections/question3}
+
+% --- Appendix --------------------------------------------------------------
+% Starts on a fresh page with a single "Appendix" divider heading. Everything
+% below it is a lettered section: "A. Source Code", "B. ...", and so on.
+\clearpage
+\begin{appendices}
+\appendixpage
+\useappendixheadings
+% Tell cleveref these sections are appendices, so \Cref prints "Appendix A"
+% rather than "Section A". The appendices environment does not do this itself.
+\crefalias{section}{appendix}
+\crefalias{subsection}{appendix}
+\input{sections/appendix}
+\end{appendices}
+
+\end{document}

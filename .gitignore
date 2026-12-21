@@ -1,0 +1,123 @@
+.venv/
+.vscode/
+tempCodeRunner*
+__pycache__/
+.ipynb_checkpoints
+
+*.log
+.sixth/
+
+CLAUDE.md
+.pyc
+temp*
+tmp_*
+tmp/
+temp/
+Draft Report/
+Draft_Report/
+.claude/skills/
+test.py
+*.aux
+*.bbl
+*.fdb_latexmk
+*.fls
+*.out
+*.blg
+
+~$*
+.~lock.*#
+
+# LaTeX report sources (kept local)
+Report/**/*-first.tex
+Report/**/*-first.pdf
+Report/**/*-second.tex
+Report/**/*-second.pdf
+Report/**/*-existing.tex
+Report/**/*-existing.pdf
+
+# Temporary report generated PDFs
+Report/*-first.pdf
+Report/*-second.pdf
+Report/*-existing.pdf
+
+# LaTeX auxiliary files
+*.log
+*.toc
+*.lof
+*.lot
+*.lol
+*.synctex.gz
+*.synctex
+*.synctex(busy)
+*.synctex.gz(busy)
+*.dvi
+*.xdv
+*.bcf
+*.run.xml
+*-blx.bib
+*.nav
+*.snm
+*.vrb
+*.idx
+*.ilg
+*.ind
+*.glo
+*.gls
+*.glg
+*.ist
+*.acn
+*.acr
+*.alg
+*.loa
+*.thm
+*.figlist
+*.makefile
+*.auxlock
+*.pdfsync
+*.listing
+*.mw
+_minted*/
+
+IPYNB samples/
+Planning_tasks_workbook.py
+
+/.idea/
+Report/z_clear_temp_compilation_files.bat
+/.idea
+.idea/workspace.xml
+TODO.docx
+
+# Reference papers and books (kept local)
+/references/Software Engineering for Big Data. CS846 Paulo Alencar.pdf
+/references/Tanenbaum.pdf
+/references/data replication protocol for distributed cloud.pdf
+/references/survey2015.pdf
+/references/survey2023.pdf
+
+# Course material (CS 454/654) that may not be allowed in a public repository
+/assignment_files/A2-A3-Spec.pdf
+/assignment_files/A2-A3-Spec (1).pdf
+/assignment_files/A2-Distributed File Systems.pdf
+/assignment_files/provided_code.zip
+/assignment_files/libwatdfsmain.rar
+/assignment_files/libwatdfsmain (1).rar
+/assignment_files/libwatdfsmain (2).rar
+# Another person's solution from an earlier term
+/assignment_files/watdfs_A3_14.zip
+# Starter code, unchanged from provided_code.zip
+/A2/DOC
+/A2/Makefile
+/A2/debug.h
+/A2/librpc.a
+/A2/libwatdfsmain.a
+/A2/rpc.h
+/A2/rw_lock.cpp
+/A2/rw_lock.h
+/A2/watdfs_client.cpp
+/A2/watdfs_client.h
+/A2/watdfs_server.cpp
+/A3/debug.h
+/A3/rpc.h
+/A3/rw_lock.cpp
+/A3/rw_lock.h
+/A3/watdfs_client.h

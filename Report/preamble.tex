@@ -1,0 +1,146 @@
+%% ---------------------------------------------------------------------------
+%%  preamble.tex -- packages, page setup and shared macros
+%% ---------------------------------------------------------------------------
+
+% --- Encoding and fonts ----------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{microtype}
+
+% --- Page geometry (matches the Word original: Letter, 1 in margins) -------
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{setspace}
+
+% --- Mathematics -----------------------------------------------------------
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{mathtools}
+
+% --- Tables, figures and floats -------------------------------------------
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\graphicspath{{figures/}{Figures/}} % Overleaf is case-sensitive, the folder is Figures/
+
+% --- Lists (mirrors the Word multilevel list: 1. / 1.1 / i.) --------------
+\usepackage{enumitem}
+\setlist[enumerate,1]{label=\arabic*., ref=\arabic*, leftmargin=*}
+\setlist[enumerate,2]{label=\arabic{enumi}.\arabic*, ref=\arabic{enumi}.\arabic*}
+\setlist[enumerate,3]{label=\roman*., ref=\roman*}
+\setlist[itemize]{leftmargin=*}
+
+% --- Source code -----------------------------------------------------------
+% The assignment requires that all included source code goes through the
+% listings package. Prefer \lstinputlisting{code/foo.py} over pasting code
+% into an lstlisting environment, so the report cannot drift from the file
+% that was actually run.
+\usepackage{xcolor}
+\usepackage{listings}
+\definecolor{codebg}{gray}{0.96}
+\definecolor{codeframe}{gray}{0.72}
+\definecolor{codegreen}{rgb}{0.0,0.45,0.0}
+\definecolor{codepurple}{rgb}{0.58,0.0,0.82}
+\definecolor{codeblue}{rgb}{0.0,0.0,0.75}
+
+\lstdefinestyle{snacs}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codeblue}\bfseries,
+  commentstyle=\color{codegreen}\itshape,
+  stringstyle=\color{codepurple},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  stepnumber=1,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4,
+  upquote=true,
+  extendedchars=true,
+  frame=single,
+  rulecolor=\color{codeframe},
+  framesep=4pt,
+  xleftmargin=15pt,
+  aboveskip=1.2em,
+  belowskip=1.2em,
+  captionpos=b,
+  language=Python,
+}
+\lstset{style=snacs}
+
+% Number listings per section, so appendix listings read "A.1", "A.2", ...
+% (deferred: listings creates the lstlisting counter only at \begin{document})
+\AtBeginDocument{\numberwithin{lstlisting}{section}}
+
+% --- Appendices ------------------------------------------------------------
+% The appendix opens with a single "Appendix" divider heading; the individual
+% appendices are then lettered sections below it ("A. Source Code",
+% "B. ...", ...). Listings inside section A are numbered A.1, A.2, ...
+\usepackage[titletoc]{appendix}
+\renewcommand{\appendixpagename}{Appendix}
+\renewcommand{\appendixtocname}{Appendix}
+
+% Inside the appendices, put a period after the section letter, so headings
+% read "A. Source Code" rather than "A Source Code". The period is added at
+% \section level only, so the untitled listing subsections stay plain "A.1",
+% "A.2", ... This touches the heading only -- \thesection stays "A", so the
+% listings themselves still number A.1, A.2, ...
+% Applies to every heading level, so the section reads "A. Source Code" and
+% the untitled listing subsections read "A.1.", "A.2.", ... The body must
+% stay expandable: \@seccntformat is expanded inside the \edef that builds
+% the running head and the ToC entry, so no \def or \ifx here.
+\makeatletter
+\newcommand{\useappendixheadings}{%
+  \renewcommand{\@seccntformat}[1]{\csname the##1\endcsname.\quad}%
+}
+\makeatother
+
+% --- Cross-references and links (load hyperref late) ----------------------
+\usepackage[hidelinks,colorlinks=false]{hyperref}
+\usepackage{cleveref}
+% Deferred: babel installs its own cleveref names at \begin{document} and
+% would otherwise overwrite anything declared here in the preamble.
+\AtBeginDocument{%
+  \crefname{lstlisting}{listing}{listings}%
+  \Crefname{lstlisting}{Listing}{Listings}%
+  % \Cref to a section in the appendices reads "Appendix A", not "Section A".
+  \crefname{appendix}{appendix}{appendices}%
+  \Crefname{appendix}{Appendix}{Appendices}%
+}
+
+% --- Shared notation macros for graph / network theory --------------------
+\newcommand{\graph}{G}                              % a graph
+\newcommand{\nodeset}{V}                            % vertex set
+\newcommand{\edgeset}{E}                            % edge set
+\newcommand{\numnodes}{n}                           % |V|
+\newcommand{\numedges}{m}                           % |E|
+\newcommand{\Nout}[1]{N^{+}(#1)}                    % out-neighborhood
+\newcommand{\Nin}[1]{N^{-}(#1)}                     % in-neighborhood
+\newcommand{\Ncomb}[1]{N^{\pm}(#1)}                 % combined neighborhood
+\newcommand{\degout}[1]{d^{+}(#1)}                  % out-degree
+\newcommand{\degin}[1]{d^{-}(#1)}                   % in-degree
+\newcommand{\degcomb}[1]{d^{\pm}(#1)}               % combined degree
+\newcommand{\card}[1]{\left\lvert #1 \right\rvert}  % set cardinality
+
+% --- Theorem-like environments --------------------------------------------
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{example}{Example}[section]
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}

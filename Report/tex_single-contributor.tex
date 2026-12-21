@@ -1,0 +1,164 @@
+%%%%%%%% ICML 2026 EXAMPLE LATEX SUBMISSION FILE %%%%%%%%%%%%%%%%%
+
+\documentclass{article}
+
+% Recommended, but optional, packages for figures and better typesetting:
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption} % ICML 2026: subfigure clashes with the caption package the style now loads
+\usepackage{booktabs} % for professional tables
+% hyperref makes hyperlinks in the resulting PDF.
+% If your build breaks (sometimes temporarily if a hyperlink spans a page)
+% please comment out the following usepackage line and replace
+% \usepackage{icml2026} with \usepackage[nohyperref]{icml2026} above.
+\usepackage{hyperref}
+\usepackage[normalem]{ulem} % loads ulem but preserves \emph as italics
+
+
+% Attempt to make hyperref and algorithmic work together better:
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\newcommand{\algorithmautorefname}{Algorithm}
+
+% Use the following line for the initial blind version submitted for review:
+% \usepackage{icml2026}
+
+% For preprint, use
+% (a course report is not an ICML paper: real authors are shown, and the
+% footnote ends with "Preprint. <date>." instead of the ICML proceedings line)
+\usepackage[preprint]{icml2026}
+
+% If accepted, instead use the following line for the camera-ready submission:
+% \usepackage[accepted]{icml2026}
+
+% For theorems and such
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{ dsfont }
+
+% if you use cleveref..
+\usepackage[capitalize,noabbrev]{cleveref}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% THEOREMS
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Todonotes is useful during development; simply uncomment the next line
+%    and comment out the line below the next line to turn off comments
+\usepackage[disable,textsize=tiny]{todonotes}
+%\usepackage[textsize=tiny]{todonotes}
+
+
+% The \icmltitle you define below is probably too long as a header.
+% Therefore, a short form for the running title is supplied here:
+\icmltitlerunning{PPO with GAE applied to CartPole}
+
+\begin{document}
+
+\twocolumn[
+\icmltitle{Proximal Policy Optimisation (PPO) applied to CartPole}
+
+\icmlsetsymbol{equal}{*}
+
+\begin{icmlauthorlist}
+\icmlauthor{Ali Momen (s4993128)}{*}
+\end{icmlauthorlist}
+
+\icmlaffiliation{*}{Department of Computer Science, Leiden University, Leiden, Netherlands}
+
+\icmlcorrespondingauthor{Ali Momen}{amomen@gmail.com}
+
+
+\icmlkeywords{Reinforcement Learning, PPO, GAE, CartPole, ICML}
+\vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+Abstract
+\end{abstract}
+
+\section{Introduction}\label{sec:introduction}
+
+Introduction
+
+% Conflict of Interest Disclosure (ICML 2026 author instructions):
+% "Conflicts of interest must be disclosed in a paragraph titled Conflict of
+% Interest Disclosure appearing as the last paragraph of introduction."
+% "If you do not have any financial conflicts of interest, do not include
+% this paragraph." Example: "The author <author initials> is employed by
+% <company>, which leads the development of <model name>, which was among the
+% ones evaluated in this paper."
+% \paragraph{Conflict of Interest Disclosure.}
+% Conflict of Interest Disclosure
+
+\section{Theory}\label{sec:theory}
+
+Theory
+
+\section{Experiments}\label{sec:experiments}
+Experiments
+
+\section{Results}\label{sec:results}
+
+Results
+
+\section{Discussion}\label{sec:discussion}
+
+Discussion
+
+\section{Conclusion}\label{sec:conclusion}
+Conclusion
+
+% Software and Data (optional; text from the ICML 2026 example paper):
+% If a paper is accepted, we strongly encourage the publication of software and
+% data with the camera-ready version of the paper whenever appropriate. This can
+% be done by including a URL in the camera-ready copy. However, do not include
+% URLs that reveal your institution or identity in your submission for review.
+% Instead, provide an anonymous URL or upload the material as "Supplementary
+% Material" into the OpenReview reviewing system. Note that reviewers are not
+% required to look at this material when writing their review.
+% \section*{Software and Data}
+% Software and Data
+
+% Acknowledgements should only appear in the accepted version.
+% Text from the ICML 2026 example paper: Do not include acknowledgements in the
+% initial version of the paper submitted for blind review. If a paper is
+% accepted, the final camera-ready version can (and usually should) include
+% acknowledgements. Such acknowledgements should be placed at the end of the
+% section, in an unnumbered section that does not count towards the paper page
+% limit. Typically, this will include thanks to reviewers who gave useful
+% comments, to colleagues who contributed to the ideas, and to funding agencies
+% and corporate sponsors that provided financial support.
+% \section*{Acknowledgements}
+% Acknowledgements
+
+% ICML 2026: required, unnumbered, at the end of the paper before References
+% (it does not count toward the page limit).
+\section*{Impact Statement}
+Impact Statement
+
+\clearpage
+\nocite{*}
+\bibliography{bibliography}
+\bibliographystyle{icml2026}
+
+\clearpage
+\section*{Appendix}
+\appendix{}
+
+Appendix
+
+\end{document}
