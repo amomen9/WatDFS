@@ -1221,6 +1221,9 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     if(fxn_ret == -ENOENT && (file_flags & O_CREAT) == O_CREAT){
         fxn_ret = watdfs_rpc_mknod((void *)userdata, path, 0664, 0);
     }
+    else if(fxn_ret == 0 && S_ISDIR(statbuf.st_mode)){ //a directory, such as the mount point, is never cached
+        fxn_ret = -EISDIR;
+    }
     if(fxn_ret == 0){
         fxn_ret = create_cached_copy(cli_file_path, 0664, 0);
     }
@@ -1297,6 +1300,10 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
         struct fuse_file_info fi = {};
         fi.flags = O_RDONLY;
         int open_ret = watdfs_cli_open((void *)userdata, path, &fi);
+        if (open_ret == -EISDIR){ //the attributes of a directory come from the server
+            delete cli_file_path;
+            return watdfs_rpc_getattr((void *)userdata, path, statbuf);
+        }
         if (open_ret < 0){
             DLOG("---failed to open the file in watdfs_cli_getattr function %d---", open_ret);
             memset(statbuf, 0, sizeof(struct stat));
