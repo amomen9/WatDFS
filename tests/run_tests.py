@@ -128,6 +128,7 @@ def put(path, data, flags=os.O_CREAT | os.O_WRONLY):
             view = view[os.write(fd, view):]
     finally:
         os.close(fd)
+    os.close(op(path, os.O_RDONLY))  # succeeds only after the release, so the server has the file now
 
 
 def get(path):
