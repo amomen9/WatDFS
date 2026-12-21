@@ -448,6 +448,10 @@ int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, of
     // library.
     DLOG("watdfs_cli_read called for '%s'", path);
 
+    if (size == 0) { //an empty file needs no call, and (size - 1) below would wrap around
+        return 0;
+    }
+
 
     int ARG_COUNT = 6;
     // Allocate space for the output arguments.
@@ -532,6 +536,10 @@ int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t s
     // Remember that size may be greater than the maximum array size of the RPC
     // library.
     DLOG("watdfs_cli_write called for '%s'", path);
+
+    if (size == 0) { //an empty file needs no call, and (size - 1) below would wrap around
+        return 0;
+    }
     // getattr has 3 arguments.
     int ARG_COUNT = 6;
     // Allocate space for the output arguments.
