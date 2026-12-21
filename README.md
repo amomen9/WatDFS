@@ -7,14 +7,14 @@ WatDFS is a small distributed file system written in C++. A client mounts a dire
 
 ## Starter code
 
-This project builds on the starter code of the course CS 454/654 (Distributed Systems) at the University of Waterloo. The starter code, the course libraries and the assignment specification are not part of this repository. To build **A2** or **A3**, the following files from the starter code have to be placed in that directory:
+This project builds on the starter code of the course CS 454/654 (Distributed Systems) at the University of Waterloo. The starter files that the build needs are included unchanged in both **A2** and **A3**, so nothing has to be added after cloning. The assignment specification is not part of this repository. The starter files are:
 
 - **rpc.h**, **debug.h**, **rw_lock.h**, **rw_lock.cpp** and **watdfs_client.h**
-- **librpc.a** and **libwatdfsmain.a**
+- **librpc.a** and **libwatdfsmain.a**, the prebuilt course libraries for x86-64 Linux
 
 ## How to build
 
-On Linux, in the **A2** or **A3** directory, with the starter files above in place:
+On Linux, in the **A2** or **A3** directory:
 
 ```bash
 make clean all
@@ -69,7 +69,7 @@ The three setups below each run the server on one Linux system and the client on
 
 What holds for all three:
 
-- The starter files listed under [Starter code](#starter-code) must be in **A2** and **A3**. The two **.a** libraries are built for x86-64, so the PC has to be x86-64 as well.
+- The two **.a** libraries listed under [Starter code](#starter-code) are built for x86-64, so the PC has to be x86-64 as well.
 - The commands use **A3**. For A2, replace **A3** by **A2** in the paths.
 - The PowerShell commands are run in the root directory of this repository. Those for Docker work unchanged in a Linux or macOS shell.
 - The client refuses to run as root, so it is started by an ordinary user.
