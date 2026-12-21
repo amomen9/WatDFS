@@ -123,8 +123,8 @@ TODO.docx
 /.idea/
 
 # Course libraries, needed in A3 to build
-/A3/librpc.a
-/A3/libwatdfsmain.a
+# /A3/librpc.a
+# /A3/libwatdfsmain.a
 
 # Build outputs of the Makefiles
 *.o
