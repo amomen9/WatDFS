@@ -177,7 +177,7 @@ Only creating the systems, opening a shell and cleaning up are different, and ar
 - **SERVER_ADDRESS** is the address from the table instead of **localhost**. An IP address is shown by **hostname -I** on the server.
 - The file on the server is shown by running **cat /tmp/watdfs/server/myfile.txt** in a shell on the server.
 
-The commands below are run in the root directory of this repository. LXD was tried out with them; Multipass, Lima, VMware and VirtualBox were not.
+The commands below are run in the root directory of this repository. With LXD, the whole test was run and passes. For Multipass 1.17 and Lima 2.3 only the options of the commands were checked, and the steps for VMware and VirtualBox have not been tried.
 
 **Multipass.** The files are copied to the home directory of each VM, which is also where the shell starts:
 
