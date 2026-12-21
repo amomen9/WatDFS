@@ -106,16 +106,13 @@ TODO.docx
 /assignment_files/watdfs_A3_14.zip
 # Starter code, unchanged from provided_code.zip
 /A2/DOC
-/A2/Makefile
 /A2/debug.h
 /A2/librpc.a
 /A2/libwatdfsmain.a
 /A2/rpc.h
 /A2/rw_lock.cpp
 /A2/rw_lock.h
-/A2/watdfs_client.cpp
 /A2/watdfs_client.h
-/A2/watdfs_server.cpp
 /A3/debug.h
 /A3/rpc.h
 /A3/rw_lock.cpp
