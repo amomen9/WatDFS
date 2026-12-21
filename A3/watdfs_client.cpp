@@ -1623,8 +1623,11 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
             int upload = upload_to_server((void *)userdata, path);
             if(upload < 0){
                 DLOG("---failed to upload file to the server in watdfs_cli_fsync function %d", upload);
-                fxn_ret = upload;
+                delete[] cli_file_path;
+                return upload;
             }
+            //the copies are the same now, so the cache entry is valid from this moment
+            gd->openFiles[str_path].Tc = time(0);
             //update file metadata
             struct stat *statbuf = new struct stat;
             ret = stat(cli_file_path, statbuf);
