@@ -853,7 +853,7 @@ void watdfs_cli_destroy(void *userdata) {
     // TODO: clean up any global state that you allocated.
 
     if(userdata != nullptr){
-        delete gd->path_to_cache;
+        delete[] gd->path_to_cache;
         //delete (((struct globalUserdata *) userdata)->path_to_cache); //free the allocated memory to caching path
         gd->openFiles.clear();
         delete gd;
@@ -863,21 +863,9 @@ void watdfs_cli_destroy(void *userdata) {
 }
 
 //---------------------------------------------------------------------------------------A3
-char *get_full_path(void *userdata, const char *path) {
+string get_full_path(void *userdata, const char *path) {
     struct globalUserdata *gu = (struct globalUserdata*) userdata;
-    int short_path_len = strlen(path);
-    int cache_dir_len = strlen ((gu->path_to_cache)); //cache directory length
-    int full_len = cache_dir_len + short_path_len + 1;
-
-    //allocating memory
-    char *full_path = new char [full_len];
-
-    // First fill in the directory.
-    strcpy(full_path, (gu->path_to_cache)); // copy the path to cache directory into the full path
-    // Then append the path.
-    strcat(full_path, path); //append short path to the end of the full path
-
-    return full_path;
+    return string(gu->path_to_cache) + path;
 }
 
 
@@ -938,9 +926,9 @@ int download_from_server(void *userdata, const char *path){
 
 //3: replace the cached copy, only now, so that a failed download leaves the old copy as it was
     if(fxn_ret == 0){
-        char *cli_file_path = get_full_path(userdata, path);
+        string full_path = get_full_path(userdata, path);
+        const char *cli_file_path = full_path.c_str();
         int cli_fd = open(cli_file_path, O_WRONLY | O_TRUNC);
-        delete[] cli_file_path;
         if(cli_fd < 0){
             fxn_ret = -errno;
         }
@@ -998,9 +986,9 @@ int upload_to_server(void *userdata, const char *path){
 //1: read the whole cached copy, before anything changes on the server
     string buf;
     struct stat statbuf;
-    char *cli_file_path = get_full_path(userdata, path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     int cli_fd = open(cli_file_path, O_RDONLY);
-    delete[] cli_file_path;
     if(cli_fd < 0 || fstat(cli_fd, &statbuf) < 0){
         fxn_ret = -errno;
     }
@@ -1050,8 +1038,8 @@ int freshness_check(void *userdata, const char *path){ // 1 for validation of fi
     int fxn_ret = 0;
     //int ret = 0;
 
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
 
     time_t Tc = (gu->openFiles)[str_path].Tc;
@@ -1067,15 +1055,15 @@ int freshness_check(void *userdata, const char *path){ // 1 for validation of fi
     }
 
     //get T_client and T_server
-    struct stat *statbuf_client = new struct stat;
-    struct stat *statbuf_server = new struct stat;
+    struct stat statbuf_client = {};
+    struct stat statbuf_server = {};
 
-    int getattr_rpc = watdfs_rpc_getattr((void *)userdata, path, statbuf_server);
+    int getattr_rpc = watdfs_rpc_getattr((void *)userdata, path, &statbuf_server);
     if(getattr_rpc < 0){
         DLOG("---getattr_rpc failed in the freshness_check function, error is : %d", getattr_rpc);
     }
 
-    int getattr_cli = stat(cli_file_path, statbuf_client);
+    int getattr_cli = stat(cli_file_path, &statbuf_client);
     if(getattr_cli < 0){
         getattr_cli = -errno;
         DLOG("---getattr_cli failed in the freshness_check function, error is : %d", getattr_cli);
@@ -1083,16 +1071,12 @@ int freshness_check(void *userdata, const char *path){ // 1 for validation of fi
 
 
 //checking the second condition
-     if((statbuf_client->st_mtim.tv_sec == statbuf_server->st_mtim.tv_sec) && (statbuf_client->st_mtim.tv_nsec == statbuf_server->st_mtim.tv_nsec)){
+     if(getattr_rpc == 0 && getattr_cli == 0 && (statbuf_client.st_mtim.tv_sec == statbuf_server.st_mtim.tv_sec) && (statbuf_client.st_mtim.tv_nsec == statbuf_server.st_mtim.tv_nsec)){
          fxn_ret = 1;
      //update Tc to the current time
          gu->openFiles[str_path].Tc = time(0);
          return fxn_ret;
      }
-
-    delete cli_file_path;
-    delete statbuf_client;
-    delete statbuf_server;
 
     return fxn_ret;
 }
@@ -1115,7 +1099,8 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     DLOG("---watdfs_cli_open called for local operations----");
     int fxn_ret = 0;
 
-    char *cli_file_path = get_full_path(userdata, path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
@@ -1127,7 +1112,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     if (check_file_is_open((void *)userdata, path)){
         DLOG("---file is already open in client side---");
         fxn_ret = -EMFILE; //OS is denying your program to open more files
-        delete cli_file_path;
         return fxn_ret;
     }
 
@@ -1145,7 +1129,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
         fxn_ret = create_cached_copy(cli_file_path, 0664, 0);
     }
     if(fxn_ret < 0){
-        delete cli_file_path;
         return fxn_ret;
     }
 
@@ -1159,7 +1142,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
         if(fxn_ret < 0){ //-EACCES if another client has the file open for writing
             DLOG("---failed to open file on the server in watdfs_cli_open function %d---", fxn_ret);
             delete server_fi;
-            delete cli_file_path;
             return fxn_ret;
         }
     }
@@ -1173,7 +1155,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
             fxn_ret = -errno;
         }
     }
-    delete cli_file_path;
 
     if(fxn_ret < 0){
         DLOG("---failed to download or open the cached copy in watdfs_cli_open function %d---", fxn_ret);
@@ -1206,8 +1187,8 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
     
 // 1: check if the file is not open on the client
@@ -1218,13 +1199,11 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
         fi.flags = O_RDONLY;
         int open_ret = watdfs_cli_open((void *)userdata, path, &fi);
         if (open_ret == -EISDIR || open_ret == -EACCES){ //a directory or a file without read permission still has attributes
-            delete cli_file_path;
             return watdfs_rpc_getattr((void *)userdata, path, statbuf);
         }
         if (open_ret < 0){
             DLOG("---failed to open the file in watdfs_cli_getattr function %d---", open_ret);
             memset(statbuf, 0, sizeof(struct stat));
-            delete cli_file_path;
             return open_ret;
         }
         //get file attributes locally
@@ -1260,7 +1239,6 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
                 if (download_ret < 0){
                     DLOG("---failed to download file from the server in watdfs_cli_getattr function %d---", download_ret);
                     memset(statbuf, 0, sizeof(struct stat));
-                    delete[] cli_file_path;
                     return download_ret;
                 }
             }
@@ -1270,7 +1248,6 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
                 DLOG("---failed to get file attributes locally in watdfs_cli_getattr function %d---", ret);
                 fxn_ret = -errno;
                 memset(statbuf, 0, sizeof(struct stat));
-                delete cli_file_path;
                 return fxn_ret;
             }
         }
@@ -1281,14 +1258,12 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
                 DLOG("---failed to get file attributes locally in watdfs_cli_getattr function for file with write mode %d", ret);
                 fxn_ret = ret;
                 memset(statbuf, 0, sizeof(struct stat));
-                delete cli_file_path;
                 return fxn_ret;
             }
         }
     }
 
 
-    delete cli_file_path;
     return fxn_ret;
 }
 
@@ -1304,10 +1279,10 @@ int watdfs_cli_mknod(void *userdata, const char *path, mode_t mode, dev_t dev) {
     }
 
 // 2: create the cached copy
-    char *cli_file_path = get_full_path(userdata, path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     fxn_ret = create_cached_copy(cli_file_path, mode, dev);
 
-    delete cli_file_path;
     return fxn_ret;
 }
 
@@ -1320,8 +1295,6 @@ int watdfs_cli_release(void *userdata, const char *path, struct fuse_file_info *
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
     string str_path (path);
     int file_flags = gd->openFiles[str_path].open_mode;
     bool flag_is_write = ((file_flags & O_WRONLY) == O_WRONLY) || ((file_flags & O_RDWR) == O_RDWR);
@@ -1371,7 +1344,6 @@ int watdfs_cli_release(void *userdata, const char *path, struct fuse_file_info *
 
     }
     
-    delete cli_file_path;
     return fxn_ret;
 
 }
@@ -1384,8 +1356,6 @@ int watdfs_cli_read(void *userdata, const char *path, char *buf, size_t size, of
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
     string str_path (path);
 
 // 1: check if the file is not open on the client   
@@ -1429,7 +1399,6 @@ int watdfs_cli_read(void *userdata, const char *path, char *buf, size_t size, of
                 //gd->openFiles[str_path].Tc = time(0);
                 if(download_ret < 0){
                     DLOG("---failed to download file from the server in watdfs_cli_read function %d", download_ret);
-                    delete[] cli_file_path;
                     return download_ret;
                 }
             }
@@ -1455,8 +1424,6 @@ int watdfs_cli_write(void *userdata, const char *path, const char *buf, size_t s
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
     string str_path (path);
 
 // 1: check if the file is not open on the client
@@ -1515,8 +1482,8 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
 
 // 1: check if the file is not open on the client
@@ -1530,7 +1497,6 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
                 DLOG("---file is open in O_WRONLY mode, you have no permission for write on it");
             }
 
-            delete cli_file_path;
             return cli_open;
         }
         ret = truncate(cli_file_path, newsize);
@@ -1560,7 +1526,6 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
         int open_mode = gd->openFiles[str_path].open_mode;
         if ((open_mode & O_ACCMODE) == O_RDONLY){//flag is O_RDONLY
             DLOG("---file is open in O_RDONLY mode in watdfs_cli_truncate, so cant apply truncate---");
-            delete cli_file_path;
             return -EMFILE;
         }
         else{ //file is open in write mode
@@ -1585,7 +1550,6 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
     }
 
 
-    delete cli_file_path;
     return fxn_ret;
 
 }
@@ -1597,14 +1561,13 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
 
 // 1: check if the file is not open on the client
     if(!check_file_is_open((void *)userdata, path)){
         DLOG("---file is not open in client side in watdfs_cli_fsync function, so cant apply fsync---");
-        delete cli_file_path;
         return -EBADF;
     }
     else { //file is open in client side
@@ -1623,7 +1586,6 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
             int upload = upload_to_server((void *)userdata, path);
             if(upload < 0){
                 DLOG("---failed to upload file to the server in watdfs_cli_fsync function %d", upload);
-                delete[] cli_file_path;
                 return upload;
             }
             //the copies are the same now, so the cache entry is valid from this moment
@@ -1663,7 +1625,6 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
 
     }
     
-    delete cli_file_path;
     return fxn_ret;
 }   
 
@@ -1678,8 +1639,8 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
     int ret = 0;
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
-    char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
+    string full_path = get_full_path(userdata, path);
+    const char *cli_file_path = full_path.c_str();
     string str_path (path);
 
 // 1: check if the file is not open on the client
@@ -1714,7 +1675,6 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
         fi.flags = O_WRONLY;
         int rpc_open = watdfs_cli_open((void *)userdata, path, &fi);
         if(rpc_open < 0){
-            delete cli_file_path;
             return rpc_open;
         }
         ret = utimensat(0, cli_file_path, ts, 0);
@@ -1739,7 +1699,6 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
             fxn_ret = rpc_close;
         }
     }
-    delete cli_file_path;
     return fxn_ret;
     
 }
