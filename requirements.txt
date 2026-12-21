@@ -1,0 +1,2 @@
+# No Python packages: WatDFS is written in C++.
+# System packages (Debian and Ubuntu names): g++ make pkg-config libfuse-dev
