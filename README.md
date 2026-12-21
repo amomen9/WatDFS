@@ -7,16 +7,14 @@ WatDFS is a small distributed file system written in C++. A client mounts a dire
 
 ## Starter code
 
-This project builds on the starter code of the course CS 454/654 (Distributed Systems) at the University of Waterloo. The starter code, the course libraries and the assignment specification are not part of this repository. To build **A3**, the following files from the starter code have to be placed in the **A3** directory:
+This project builds on the starter code of the course CS 454/654 (Distributed Systems) at the University of Waterloo. The starter code, the course libraries and the assignment specification are not part of this repository. To build **A2** or **A3**, the following files from the starter code have to be placed in that directory:
 
 - **rpc.h**, **debug.h**, **rw_lock.h**, **rw_lock.cpp** and **watdfs_client.h**
 - **librpc.a** and **libwatdfsmain.a**
 
-The **A2** directory holds the unchanged starter code locally, so it is not tracked here either.
-
 ## How to build
 
-On Linux, in the **A3** directory, with the starter files above in place:
+On Linux, in the **A2** or **A3** directory, with the starter files above in place:
 
 ```bash
 make clean all
@@ -55,21 +53,31 @@ A second client on the same machine needs its own cache and mount directories. A
 
 ## Requirements
 
-A Linux system with **g++** (C++14), **make**, **pkg-config** and the FUSE 2 development files (**libfuse-dev** on Debian and Ubuntu). No Python packages are needed.
+A Linux system with **g++** (C++14), **make**, **pkg-config** and the FUSE 2 development files (**libfuse-dev** on Debian and Ubuntu). The tests also need **python3** and **fusermount**, but no Python packages.
 
 ## Files
 
 | File | What it is |
 |---|---|
+| **A2/watdfs_client.cpp** | the client library of the remote access model: one RPC per file operation |
+| **A2/watdfs_server.cpp** | its server: the system calls behind the RPCs, without any state |
 | **A3/watdfs_client.cpp** | the client library: the FUSE operations, the local cache and the freshness check |
 | **A3/watdfs_server.cpp** | the server: the RPC functions, the file locks and the single-writer rule |
-| **A3/Makefile** | builds everything; **make zip** packs the code for the hand-in |
-| **Report/MANUAL.tex** | the system manual of A3, handed in as **MANUAL.pdf** next to the code |
-| **results/A3/tests/tests.xlsx** | the record of the tests: steps, expected and observed outcome |
+| **A2/Makefile**, **A3/Makefile** | build everything; **make zip** packs the code for the hand-in |
+| **tests/run_tests.py** | the end-to-end tests: starts real servers and clients and makes system calls in the mount directories |
+| **Report/MANUAL.tex**, **Report/MANUAL.pdf** | the system manual of A3, handed in next to the code |
+| **results/A2/tests/tests.xlsx**, **results/A3/tests/tests.xlsx** | the record of the tests: steps, expected and observed outcome |
 
-## Results
+## Tests and results
 
-**results/A3/tests/tests.xlsx** lists 19 end-to-end tests with their steps and outcome, and the error codes that the code returns itself. They ran with one server and three clients on one Linux machine (Ubuntu under WSL 2), and all of them passed. Most runs used TCP_NODELAY, because each RPC otherwise takes about 44 ms on one machine; the tests of single file operations and of failures also passed without it.
+The tests run against a directory with the built binaries, in about half a minute:
+
+```bash
+python3 tests/run_tests.py A2 A2
+python3 tests/run_tests.py A3 A3
+```
+
+All 16 tests of A2 and all 26 tests of A3 pass, on one Linux machine (Ubuntu under WSL 2). They also pass with the address and undefined-behaviour sanitizers, and with the thread sanitizer on the A3 server. As a control, the atomicity test fails when the locks of the server are switched off. The files in **results** list the steps of each test and the runs. A **getattr** RPC takes about 88 ms on one machine; with TCP_NODELAY (**--preload** loads a library that sets it) it takes 0.2 ms, which gives the stress tests more rounds.
 
 ## Objections to any file
 
