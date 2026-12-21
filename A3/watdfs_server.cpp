@@ -36,6 +36,23 @@ struct fileInfo{
 
 
 map<string, struct fileInfo > openFiles; //the first element is file path and second is fileInfo
+pthread_mutex_t openFilesMutex = PTHREAD_MUTEX_INITIALIZER; //guards openFiles, the RPC library uses several threads
+
+// Returns the transfer lock of a file. It is created on first use and never replaced.
+rw_lock_t *get_file_lock(char *short_path){
+    string str_path (short_path);
+
+    pthread_mutex_lock(&openFilesMutex);
+    struct fileInfo &info = openFiles[str_path];
+    if(info.lock == nullptr){
+        info.lock = new rw_lock_t;
+        rw_lock_init(info.lock);
+    }
+    rw_lock_t *lock = info.lock;
+    pthread_mutex_unlock(&openFilesMutex);
+
+    return lock;
+}
 
 //---------------------------------------------------------------------------------------ADDED
 
@@ -98,17 +115,14 @@ int watdfs_lock(int *argTypes, void **args) {
     rw_lock_mode_t *mode = (rw_lock_mode_t *)args[1];
     int *ret = (int*)args[2];
 
-    char *full_path = get_full_path(short_path);
-
     // Initially we set the return code to be 0.
     *ret = 0;
 
-    //make system call
-    string str_path (short_path);
-    int sys_ret = rw_lock_lock(openFiles[str_path].lock, *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
+    //openFilesMutex is not held here, because this call can block
+    int sys_ret = rw_lock_lock(get_file_lock(short_path), *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
 
-    if (sys_ret < 0) {
-        *ret = -errno;
+    if (sys_ret != 0) {
+        *ret = sys_ret > 0 ? -sys_ret : sys_ret; //pthread errors are positive, rw_lock errors negative
         DLOG("---lock syscall failed---");
     }
     else{
@@ -127,17 +141,13 @@ int watdfs_unlock(int *argTypes, void **args) {
     rw_lock_mode_t *mode = (rw_lock_mode_t *)args[1];
     int *ret = (int*)args[2];
 
-    char *full_path = get_full_path(short_path);
-
     // Initially we set the return code to be 0.
     *ret = 0;
 
-    //make system call
-    string str_path (short_path);
-    int sys_ret = rw_lock_unlock(openFiles[str_path].lock, *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
+    int sys_ret = rw_lock_unlock(get_file_lock(short_path), *mode); // rw_lock_unlock(rw_lock_t *lock, rw_lock_mode_t mode)
 
-    if (sys_ret < 0) {
-        *ret = -errno;
+    if (sys_ret != 0) {
+        *ret = sys_ret > 0 ? -sys_ret : sys_ret; //pthread errors are positive, rw_lock errors negative
         DLOG("---unlock syscall failed---");
     }
     else{
@@ -257,19 +267,17 @@ int watdfs_open(int *argTypes, void **args) {
     *ret = 0;
 
 //-------------------------------------------------------------------------------ADDED
+    //held until the mode is recorded, so that two writers cannot both pass the check
+    pthread_mutex_lock(&openFilesMutex);
+
    if(file_is_open_in_write_mode(short_path) ) { //writer conflict
         if(file_mode_is_write(fi->flags)){
             DLOG("---file is already opened in the write mode on the server side---");
             *ret = -EACCES;
+            pthread_mutex_unlock(&openFilesMutex);
+            free(full_path);
             return 0;
         }
-    }
-   
-   if (!check_file_is_open(short_path)){
-        //initializes a new lock
-        rw_lock_t *lock = new rw_lock_t;
-        rw_lock_init(lock);
-        openFiles[str_path].lock = lock;
     }
 
     int sys_ret = open(full_path, fi -> flags); 
@@ -285,6 +293,8 @@ int watdfs_open(int *argTypes, void **args) {
             openFiles[str_path].file_mode = fi->flags;
         }
     }
+    pthread_mutex_unlock(&openFilesMutex);
+
     // Clean up the full path, it was allocated on the heap.
     free(full_path);
 
@@ -323,7 +333,9 @@ int watdfs_release(int *argTypes, void **args) {  //release fun in FUSE is like 
         *ret = sys_ret;
         DLOG("---release syscall succeed---");
         if(file_mode_is_write(fi->flags)){
+            pthread_mutex_lock(&openFilesMutex);
             openFiles[str_path].file_mode = -100;
+            pthread_mutex_unlock(&openFilesMutex);
         }
     }
 

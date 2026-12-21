@@ -900,7 +900,9 @@ int download_from_server(void *userdata, const char *path){
     int lock_rpc = watdfs_cli_lock(path, RW_READ_LOCK);
     if(lock_rpc < 0){
         DLOG("---Failed to READ lock the file on the server in the download_from_server function---");
-        fxn_ret = -errno;
+        delete statbuf;
+        delete cli_file_path;
+        return lock_rpc; //no transfer without the lock
     }
 
 
@@ -992,7 +994,7 @@ int download_from_server(void *userdata, const char *path){
     int unlock_rpc = watdfs_cli_unlock(path, RW_READ_LOCK);
     if(unlock_rpc < 0){
         DLOG("---Failed to release READ lock on the server in the download_from_server function---");
-        fxn_ret = -errno;
+        fxn_ret = unlock_rpc;
     }
 
     delete[] buf;
@@ -1021,8 +1023,9 @@ int upload_to_server(void *userdata, const char *path){
 //---------------------------------------------------------------- apply write lock on the server
     int lock_rpc = watdfs_cli_lock(path, RW_WRITE_LOCK);
     if (lock_rpc < 0) { //rpc call was not succeed
-        fxn_ret = -errno;
         DLOG("---Failed to WRITE lock the file on the server in the upload_to_server function---");
+        delete cli_file_path;
+        return lock_rpc; //no transfer without the lock
     }
 
 
@@ -1102,7 +1105,7 @@ int upload_to_server(void *userdata, const char *path){
 //------------------------------------------------------------------ release write lock on the server
     int unlock_rpc = watdfs_cli_unlock(path, RW_WRITE_LOCK);
     if(unlock_rpc < 0){
-        fxn_ret = -errno;
+        fxn_ret = unlock_rpc;
         DLOG("---Failed to WRITE unlock the file on the server in the upload_to_server function---");
     }
     
