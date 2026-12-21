@@ -400,8 +400,8 @@ int watdfs_read(int *argTypes, void **args) {
 
     DLOG("Returning code: %d", *ret);
 
-    // The RPC call succeeded, so return the number of read bytes.
-    return *ret;
+    // The RPC call succeeded, so return 0. The number of bytes or -errno is in *ret.
+    return 0;
 }
 
 
@@ -448,8 +448,8 @@ int watdfs_write(int *argTypes, void **args) {
 
     DLOG("Returning code: %d", *ret);
 
-    // The RPC call succeeded, so return the number of write bytes.
-    return *ret;
+    // The RPC call succeeded, so return 0. The number of bytes or -errno is in *ret.
+    return 0;
 }
 
 
