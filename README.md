@@ -244,7 +244,7 @@ limactl delete --force watdfs-client watdfs-server
    scp -r A2 A3 tests <user>@<address of the VM>:
    ```
 
-A shell is opened in the window of the VM, or with **ssh <user>@<address of the VM>**. To clean up, delete both VMs in the program. A bridged network would work as well, but the server has no access control: everybody on the same local network could then read and change the files in its directory.
+A shell is opened in the window of the VM, or with **ssh \<user>@\<address of the VM>**. To clean up, delete both VMs in the program. A bridged network would work as well, but the server has no access control: everybody on the same local network could then read and change the files in its directory.
 
 ---
 
