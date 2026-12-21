@@ -123,3 +123,18 @@ TODO.docx
 /A3/watdfs_client.h
 
 /.idea/
+
+# Course libraries, needed in A3 to build
+/A3/librpc.a
+/A3/libwatdfsmain.a
+
+# Build outputs of the Makefiles
+*.o
+*.d
+/A2/libwatdfs.a
+/A3/libwatdfs.a
+/A2/watdfs_server
+/A3/watdfs_server
+/A2/watdfs_client
+/A3/watdfs_client
+watdfs.zip
