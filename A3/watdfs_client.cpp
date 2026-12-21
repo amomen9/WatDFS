@@ -1294,28 +1294,30 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
     if (!check_file_is_open((void *)userdata, path)){
         DLOG("---file is not open in client side---");
         //open file calling watdfs_cli_open
-        struct fuse_file_info fi;
+        struct fuse_file_info fi = {};
         fi.flags = O_RDONLY;
         int open_ret = watdfs_cli_open((void *)userdata, path, &fi);
         if (open_ret < 0){
             DLOG("---failed to open the file in watdfs_cli_getattr function %d---", open_ret);
-            fxn_ret = open_ret;
+            memset(statbuf, 0, sizeof(struct stat));
+            delete cli_file_path;
+            return open_ret;
         }
         //get file attributes locally
         ret = stat(cli_file_path, statbuf);
         if(ret < 0){
             DLOG("---failed to get file attributes locally in watdfs_cli_getattr function %d---", ret);
             fxn_ret = -errno;
+        }
+        //close the file, otherwise the next open returns -EMFILE
+        int close_ret = watdfs_cli_release((void *)userdata, path, &fi);
+        if (close_ret < 0){
+            DLOG("---failed to close the file in watdfs_cli_getattr function %d---", close_ret);
+            fxn_ret = close_ret;
+        }
+        if (fxn_ret < 0){
             memset(statbuf, 0, sizeof(struct stat));
-            delete cli_file_path;
-            return fxn_ret;
-            }
-        //close the file
-        //int close_ret = watdfs_cli_release((void *)userdata, path, &fi);
-        //if (close_ret < 0){
-        //    DLOG("---failed to close the file in watdfs_cli_getattr function %d---", close_ret);
-        //    fxn_ret = close_ret;
-        //}
+        }
     }
 // 2: if file is already open on the client
     else{
@@ -1426,26 +1428,20 @@ int watdfs_cli_release(void *userdata, const char *path, struct fuse_file_info *
         if (ret < 0){
             DLOG("---failed to close file locally in watdfs_cli_release function %d", ret);
             fxn_ret = -errno;
-            delete cli_file_path;
-            return fxn_ret;
         }
 
-        if(gd->openFiles[str_path].server_info->fh > 0){
-            int rpc_release = watdfs_rpc_release((void *)userdata, path, gd->openFiles[str_path].server_info);
+        struct fuse_file_info *server_fi = gd->openFiles[str_path].server_info;
+        if(server_fi != nullptr){ //only a writer keeps the file open on the server
+            int rpc_release = watdfs_rpc_release((void *)userdata, path, server_fi);
             if(rpc_release < 0){
                 DLOG("---failed to release file on the server in watdfs_cli_release function %d", rpc_release);
                 fxn_ret = rpc_release;
-                delete cli_file_path;
-                return fxn_ret;
             }
-            //update server_fh
-            gd->openFiles[str_path].server_info->fh = -100;
+            delete server_fi;
         }
 
-        //FIXME: free the file metdata
-        gd->openFiles[str_path].fh = -100;
-        gd->openFiles[str_path].open_mode = -100;
-        gd->openFiles[str_path].is_open = false;
+        //free the file metadata
+        gd->openFiles.erase(str_path);
 
     }
     
@@ -1598,16 +1594,17 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
 
 // 1: check if the file is not open on the client
     if (!check_file_is_open((void *)userdata, path)){
-        struct fuse_file_info *fi;
-        fi->flags = O_WRONLY;
-        int cli_open = watdfs_cli_open((void *)userdata, path, fi);
+        struct fuse_file_info fi = {};
+        fi.flags = O_WRONLY;
+        int cli_open = watdfs_cli_open((void *)userdata, path, &fi);
         if(cli_open < 0){
             DLOG("---failed to open file with watdfs_cli_open in watdfs_cli_truncate function %d", cli_open);
             if(cli_open == -EACCES){
                 DLOG("---file is open in O_WRONLY mode, you have no permission for write on it");
             }
 
-            fxn_ret = cli_open;
+            delete cli_file_path;
+            return cli_open;
         }
         ret = truncate(cli_file_path, newsize);
         if(ret < 0){
@@ -1625,14 +1622,11 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
             }
         }
     //TODO: close the open file with close or release
-        int cli_close = watdfs_cli_release((void *)userdata, path, fi);
+        int cli_close = watdfs_cli_release((void *)userdata, path, &fi);
         if(cli_close < 0){
             DLOG("---failed to close file with watdfs_cli_release in watdfs_cli_truncate function %d", cli_close);
             fxn_ret = cli_close;
         }
-
-        delete fi;
-        
     }
 
     else{ //file is already open in client side
@@ -1786,11 +1780,12 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
     }
 //2: file is not open in client side
     else{//file is not open in client side
-        struct fuse_file_info *fi;
-        fi->flags = O_WRONLY;
-        int rpc_open = watdfs_cli_open((void *)userdata, path, fi);
+        struct fuse_file_info fi = {};
+        fi.flags = O_WRONLY;
+        int rpc_open = watdfs_cli_open((void *)userdata, path, &fi);
         if(rpc_open < 0){
-            fxn_ret = rpc_open;
+            delete cli_file_path;
+            return rpc_open;
         }
         ret = utimensat(0, cli_file_path, ts, 0);
         if(ret < 0){
@@ -1809,12 +1804,10 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
             }
         }
         //release open file
-        int rpc_close = watdfs_cli_release((void *)userdata, path, fi);
+        int rpc_close = watdfs_cli_release((void *)userdata, path, &fi);
         if(rpc_close < 0){
             fxn_ret = rpc_close;
         }
-
-        delete fi;
     }
     delete cli_file_path;
     return fxn_ret;
