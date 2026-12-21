@@ -130,7 +130,7 @@ stat /tmp/watdfs/mount/myfile.txt
 ls -l /tmp/watdfs/cache
 ```
 
-The cache holds a copy of **myfile.txt** with A3 and stays empty with A2. The file has to be on the server too, which PowerShell can show:
+The cache holds a copy of **myfile.txt** with A3. A2 never writes to it, so a file seen there with A2 is left over from an earlier A3 run. The file has to be on the server too, which PowerShell can show:
 
 ```powershell
 wsl -d watdfs-server -- cat /tmp/watdfs/server/myfile.txt
@@ -259,6 +259,7 @@ docker run -dit --name watdfs-ubuntu-client --hostname watdfs-ubuntu-client --ne
 **Build, in both containers.** Open a root shell with **docker exec -it watdfs-ubuntu-server bash**, run the commands below, leave it with **exit**, and do the same for **watdfs-ubuntu-client**:
 
 ```bash
+export DEBIAN_FRONTEND=noninteractive   # otherwise the installation can swallow the pasted lines after it
 apt-get update
 apt-get install -y --no-install-recommends g++ make pkg-config libfuse-dev fuse3 python3
 mkdir /work
