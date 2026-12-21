@@ -504,7 +504,7 @@ int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, of
         //handling rpcCall error
         if (rpc_ret < 0) {
             DLOG("read rpc failed with error '%d'", rpc_ret);
-            fxn_ret = -EINVAL; // Handle the rpcCall error appropriately.//
+            totalRead = -EINVAL; // Handle the rpcCall error appropriately.//
             break;
         }
         else {
@@ -599,7 +599,7 @@ int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t s
         //handling rpcCall error
         if (rpc_ret < 0) {
             DLOG("write rpc failed with error '%d'", rpc_ret);
-            fxn_ret = -EINVAL; // Handle the rpcCall error appropriately.//
+            totalWrite = -EINVAL; // Handle the rpcCall error appropriately.//
             break;
         }
         else {
@@ -892,127 +892,91 @@ int abs(void *userdata){
 
 
 
+// Keeps the first error of a transfer, so that a later step that succeeds cannot hide it.
+void keep_first_error(int &fxn_ret, int step_ret){
+    if(fxn_ret == 0 && step_ret < 0){
+        fxn_ret = step_ret;
+    }
+}
+
+
 int download_from_server(void *userdata, const char *path){
     struct globalUserdata *gu = (struct globalUserdata*) userdata;
-
-    int fxn_ret = 0; //return code for calling this function
-    int ret = 0;
-    char *cli_file_path = get_full_path(userdata, path);
     string str_path (path);
 
-    struct stat *statbuf = new struct stat; //create new struct stat buffer to hold info of calling watdfs_cli_getattr as it is one of the input arguments
-
-    int fd = gu->openFiles[str_path].fh; //get the file descriptor of the file
-
 //---------------------------------------------------------------- apply READ lock on the server
-    int lock_rpc = watdfs_cli_lock(path, RW_READ_LOCK);
-    if(lock_rpc < 0){
-        DLOG("---Failed to READ lock the file on the server in the download_from_server function---");
-        delete statbuf;
-        delete cli_file_path;
-        return lock_rpc; //no transfer without the lock
-    }
-
-
-//0: open file in O_WRONLY mode first to be able to use pwritw later!
-    int open_ret = open(cli_file_path, O_WRONLY);
-    if(open_ret < 0){
-        DLOG("--failed to open file with O_WRONLY on client in download_from_server function ---%d'", open_ret);
-        fxn_ret = -errno;
-    }
-
-
-//1: truncate the file size on the cliene side to 0
-    ret = truncate(cli_file_path, 0);
-    DLOG("---try to truncate the file size to 0, in download_from_server function---");
-    if (ret < 0){
-        fxn_ret = -errno;
-    }
-
-
-//2: call watdfs_cli_getattr to get the file size
-    int rpc_getattr_ret = watdfs_rpc_getattr(userdata, path, statbuf);
-    if(rpc_getattr_ret < 0){
-        fxn_ret = rpc_getattr_ret;
-        DLOG("---Failed to getattr from the server in the download_from_server function---");
-    }
-
-    size_t file_size = (size_t )statbuf->st_size;
-
-
-//3: open file in the server
-    struct fuse_file_info *fi  = new struct fuse_file_info;
-    fi->flags = O_RDONLY; //because we just want to read from the file
-    int open_rpc = watdfs_rpc_open((void *)userdata, path, fi);
-    if (open_rpc < 0) { //rpc call was not succeed
-        fxn_ret = open_rpc;
-        DLOG("---Failed to open file from the server in the download_from_server function---");
-    }
-
-
-//4: read file from the server
-    char *buf = new char [file_size]; //allocate buf to read from server
-    int read_rpc = watdfs_rpc_read((void *)userdata, path, buf, file_size, 0, fi);
-    if (read_rpc < 0 ){
-        fxn_ret = read_rpc;
-        DLOG("---Failed to read file from the server in the download_from_server function---");
-    }   
-
-//5: write buf content to the file that is opened in the client side
-    fxn_ret = pwrite(open_ret, buf, file_size, 0);
-    if (fxn_ret < 0){
-        fxn_ret = -errno;
-    }
-
-
-//6: update the file metadata 
-    struct timespec *ts = new struct timespec[2];
-
-    struct timespec access_time ;
-    access_time.tv_sec = statbuf->st_atim.tv_sec;
-    access_time.tv_nsec = statbuf->st_atim.tv_nsec;
-
-    struct timespec modified_time ;
-    modified_time.tv_sec = statbuf->st_mtim.tv_sec;
-    modified_time.tv_nsec = statbuf->st_mtim.tv_nsec;
-
-
-    ts[0] = access_time; //access time : when a file was last accessed or read
-    ts[1] = modified_time; //modification time : when the file's content was last changed
-    fxn_ret = utimensat(0,cli_file_path,ts,0);
+    int fxn_ret = watdfs_cli_lock(path, RW_READ_LOCK);
     if(fxn_ret < 0){
-        fxn_ret = -errno;
+        DLOG("---Failed to READ lock the file on the server in the download_from_server function---");
+        return fxn_ret; //no transfer without the lock
+    }
+
+
+//1: get the file size and the times, and open the file on the server
+    struct stat statbuf;
+    fxn_ret = watdfs_rpc_getattr(userdata, path, &statbuf);
+
+    struct fuse_file_info fi = {};
+    fi.flags = O_RDONLY; //because we just want to read from the file
+    bool server_is_open = false;
+    if(fxn_ret == 0){
+        fxn_ret = watdfs_rpc_open(userdata, path, &fi);
+        server_is_open = (fxn_ret == 0);
+    }
+
+
+//2: read the whole file from the server
+    string buf;
+    if(fxn_ret == 0){
+        buf.resize(statbuf.st_size);
+        int read_rpc = watdfs_rpc_read(userdata, path, &buf[0], buf.size(), 0, &fi);
+        if(read_rpc != (int) buf.size()){
+            fxn_ret = read_rpc < 0 ? read_rpc : -EIO;
+        }
+    }
+
+
+//3: replace the cached copy, only now, so that a failed download leaves the old copy as it was
+    if(fxn_ret == 0){
+        char *cli_file_path = get_full_path(userdata, path);
+        int cli_fd = open(cli_file_path, O_WRONLY | O_TRUNC);
+        delete[] cli_file_path;
+        if(cli_fd < 0){
+            fxn_ret = -errno;
+        }
+        else{
+            ssize_t written = pwrite(cli_fd, buf.data(), buf.size(), 0);
+            if(written != (ssize_t) buf.size()){
+                fxn_ret = written < 0 ? -errno : -EIO;
+            }
+            //the cached copy gets the times of the server, so T_client == T_server
+            struct timespec ts[2] = {statbuf.st_atim, statbuf.st_mtim};
+            if(fxn_ret == 0 && futimens(cli_fd, ts) < 0){
+                fxn_ret = -errno;
+            }
+            if(close(cli_fd) < 0){
+                keep_first_error(fxn_ret, -errno);
+            }
+        }
     }
 
     //update Tc
-    gu->openFiles[str_path].Tc = time(0);
-
-//9: close files
-    fxn_ret = close(open_ret);
-    if(fxn_ret < 0){
-        fxn_ret = -errno;
+    if(fxn_ret == 0){
+        gu->openFiles[str_path].Tc = time(0);
     }
-    int release_rpc = watdfs_rpc_release((void *)userdata, path, fi);
-    if(release_rpc < 0){
-        fxn_ret = release_rpc;
-        DLOG("---Failed to release file on the server in the download_from_server function---");
+
+//4: close the file on the server
+    if(server_is_open){
+        keep_first_error(fxn_ret, watdfs_rpc_release(userdata, path, &fi));
     }
 
 //---------------------------------------------------------------------------- release READ lock on the server
-    int unlock_rpc = watdfs_cli_unlock(path, RW_READ_LOCK);
-    if(unlock_rpc < 0){
-        DLOG("---Failed to release READ lock on the server in the download_from_server function---");
-        fxn_ret = unlock_rpc;
+    keep_first_error(fxn_ret, watdfs_cli_unlock(path, RW_READ_LOCK));
+
+    if(fxn_ret < 0){
+        DLOG("---download_from_server failed with %d---", fxn_ret);
     }
-
-    delete[] buf;
-    delete[] ts;
-    delete statbuf;
-    delete fi;
-    delete cli_file_path;
-
     return fxn_ret;
-
 }
 
 
@@ -1021,108 +985,61 @@ int download_from_server(void *userdata, const char *path){
 
 int upload_to_server(void *userdata, const char *path){
     struct globalUserdata *gu = (struct globalUserdata*) userdata;
-
-    int fxn_ret = 0; //return code for calling this function
-    char *cli_file_path = get_full_path(userdata, path);
     string str_path (path);
 
-    int fd = gu->openFiles[str_path].fh; //get the file descriptor of the file
-
 //---------------------------------------------------------------- apply write lock on the server
-    int lock_rpc = watdfs_cli_lock(path, RW_WRITE_LOCK);
-    if (lock_rpc < 0) { //rpc call was not succeed
+    int fxn_ret = watdfs_cli_lock(path, RW_WRITE_LOCK);
+    if (fxn_ret < 0) { //rpc call was not succeed
         DLOG("---Failed to WRITE lock the file on the server in the upload_to_server function---");
-        delete cli_file_path;
-        return lock_rpc; //no transfer without the lock
+        return fxn_ret; //no transfer without the lock
     }
 
 
-//0: open file in O_RDONLY mode fisrt!
-    int open_ret = open(cli_file_path, O_RDONLY);
-    if(open_ret < 0){
-        DLOG("--failed to open file with O_RDONLY on client in upload_to_server function ---%d'", open_ret);
+//1: read the whole cached copy, before anything changes on the server
+    string buf;
+    struct stat statbuf;
+    char *cli_file_path = get_full_path(userdata, path);
+    int cli_fd = open(cli_file_path, O_RDONLY);
+    delete[] cli_file_path;
+    if(cli_fd < 0 || fstat(cli_fd, &statbuf) < 0){
         fxn_ret = -errno;
     }
-
-//1: truncate file in the server to 0
-    int truncate_rpc = watdfs_rpc_truncate((void *)userdata, path, 0);
-    if(truncate_rpc < 0){
-        fxn_ret = truncate_rpc;
-        DLOG("---Failed to truncate file on the server in the upload_to_server function---");
+    else{
+        buf.resize(statbuf.st_size);
+        ssize_t read_ret = pread(cli_fd, &buf[0], buf.size(), 0);
+        if(read_ret != (ssize_t) buf.size()){
+            fxn_ret = read_ret < 0 ? -errno : -EIO;
+        }
+    }
+    if(cli_fd >= 0){
+        close(cli_fd);
     }
 
-//2: get file attributes from client side
-    struct stat *statbuf = new struct stat;
-    fxn_ret = stat(cli_file_path, statbuf);
 
-    size_t file_size = (size_t) statbuf->st_size;
-
-
-//3: open file in the server side
-    //struct fuse_file_info *fi  = new struct fuse_file_info;
-    //fi->flags = O_WRONLY;
-    //int open_rpc = watdfs_rpc_open((void *)userdata, path, fi);
-
-//4: read file in the client side
-    char *buf = new char[file_size];
-    fxn_ret = pread(open_ret, buf, file_size, 0);
-    if (fxn_ret < 0){
-        fxn_ret = -errno;
+//2: replace the content on the server, with the descriptor that the writer keeps open there
+    if(fxn_ret == 0){
+        fxn_ret = watdfs_rpc_truncate(userdata, path, 0);
+    }
+    if(fxn_ret == 0){
+        int write_rpc = watdfs_rpc_write(userdata, path, buf.data(), buf.size(), 0, gu->openFiles[str_path].server_info);
+        if(write_rpc != (int) buf.size()){
+            fxn_ret = write_rpc < 0 ? write_rpc : -EIO;
+        }
     }
 
-//5: write file on the server side use the fuse_file_info that we tracked from already open file on the server side
-    struct fuse_file_info *server_fi  = gu->openFiles[str_path].server_info;
-    int write_rpc = watdfs_rpc_write((void *) userdata, path, buf, file_size, 0, server_fi);
-    if(write_rpc < 0){
-        fxn_ret = write_rpc;
-        DLOG("---Failed to write file on the server in the upload_to_server function---");
+
+//3: the server gets the times of the cached copy, so T_server == T_client; not after an error, it would look fresh
+    if(fxn_ret == 0){
+        struct timespec ts[2] = {statbuf.st_atim, statbuf.st_mtim};
+        fxn_ret = watdfs_rpc_utimensat(userdata, path, ts);
     }
 
-//6: update file metadata on the server side
-    struct timespec *ts = new struct timespec[2];
-
-    struct timespec access_time ;
-    access_time.tv_sec = statbuf->st_atim.tv_sec;
-    access_time.tv_nsec = statbuf->st_atim.tv_nsec;
-
-    struct timespec modified_time ;
-    modified_time.tv_sec = statbuf->st_mtim.tv_sec;
-    modified_time.tv_nsec = statbuf->st_mtim.tv_nsec;
-
-
-    ts[0] = access_time; //access time : when a file was last accessed or read
-    ts[1] = modified_time; //modification time : when the file's content was last changed
-    int utimens_rpc = watdfs_rpc_utimensat((void *)userdata, path, ts);
-    if(utimens_rpc < 0){
-        fxn_ret = utimens_rpc;
-        DLOG("---Failed to utimens file on the server in the upload_to_server function---");
-    }
-    //update Tc
-    //gu->openFiles[str_path].Tc = time(0);
-
-//8: close files
-    fxn_ret = close(open_ret);
-    if(fxn_ret < 0){
-        fxn_ret = -errno;
-    }
-    //int release_rpc = watdfs_cli_release((void *)userdata, path, fi);
-    //if(release_rpc < 0){
-    //    fxn_ret = release_rpc;
-    //    DLOG("---Failed to release file on the server in the upload_to_server function---");
-    //}
 //------------------------------------------------------------------ release write lock on the server
-    int unlock_rpc = watdfs_cli_unlock(path, RW_WRITE_LOCK);
-    if(unlock_rpc < 0){
-        fxn_ret = unlock_rpc;
-        DLOG("---Failed to WRITE unlock the file on the server in the upload_to_server function---");
+    keep_first_error(fxn_ret, watdfs_cli_unlock(path, RW_WRITE_LOCK));
+
+    if(fxn_ret < 0){
+        DLOG("---upload_to_server failed with %d---", fxn_ret);
     }
-    
-
-    delete[] buf;
-    delete[] ts;
-    delete statbuf;
-    delete cli_file_path;
-
     return fxn_ret;
 }
 
@@ -1300,7 +1217,7 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
         struct fuse_file_info fi = {};
         fi.flags = O_RDONLY;
         int open_ret = watdfs_cli_open((void *)userdata, path, &fi);
-        if (open_ret == -EISDIR){ //the attributes of a directory come from the server
+        if (open_ret == -EISDIR || open_ret == -EACCES){ //a directory or a file without read permission still has attributes
             delete cli_file_path;
             return watdfs_rpc_getattr((void *)userdata, path, statbuf);
         }
@@ -1342,7 +1259,9 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
                 int download_ret = download_from_server((void *)userdata, path);
                 if (download_ret < 0){
                     DLOG("---failed to download file from the server in watdfs_cli_getattr function %d---", download_ret);
-                    fxn_ret = download_ret;
+                    memset(statbuf, 0, sizeof(struct stat));
+                    delete[] cli_file_path;
+                    return download_ret;
                 }
             }
             //get file attributes locally
@@ -1510,7 +1429,8 @@ int watdfs_cli_read(void *userdata, const char *path, char *buf, size_t size, of
                 //gd->openFiles[str_path].Tc = time(0);
                 if(download_ret < 0){
                     DLOG("---failed to download file from the server in watdfs_cli_read function %d", download_ret);
-                    fxn_ret = download_ret;
+                    delete[] cli_file_path;
+                    return download_ret;
                 }
             }
             ret = pread(fh, buf, size, offset);
