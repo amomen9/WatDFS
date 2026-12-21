@@ -190,18 +190,6 @@ int watdfs_cli_unlock(const char *path,rw_lock_mode_t mode ){
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
     // SET UP THE RPC CALL
@@ -212,7 +200,6 @@ int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
 
     // Allocate space for the output arguments.
     void** args = new void* [ARG_COUNT];
-    statbuf = new struct stat;
     // Allocate the space for arg types, and one extra space for the null
     // array element.
     int arg_types[ARG_COUNT + 1]; 
@@ -237,44 +224,25 @@ int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
 
     // The third argument is the return code, an output only argument, which is
     // an integer.
-    // TODO: fill in this argument type.
     arg_types[2]= (1u << ARG_OUTPUT) | (ARG_INT << 16u); //retcode
 
 
     // The return code is not an array, so we need to hand args[2] an int*.
     // The int* could be the address of an integer located on the stack, or use
     // a heap allocated integer, in which case it should be freed.
-    // TODO: Fill in the argument
-    int* retcode;
-    *retcode = 0;
-    args[2] = (void*) retcode;  //it should be address of the returned code that is 0 or -errno.
+    int retcode = 0;
+    args[2] = (void*) &retcode;  //it should be address of the returned code that is 0 or -errno.
     // Finally, the last position of the arg types is 0. There is no
     // corresponding arg.
     arg_types[3] = 0;
-    for (int i = 0; i < 2; i++)
-    {
-        DLOG("argstypes are in rpc_getattrib: %d \n", arg_types[i]);
-
-    }
-        DLOG("path sent  %s rpc_getattrib\n", (char*)args[0]);
-
     // MAKE THE RPC CALL
-    int rpc_ret;
-    rpc_ret=rpcCall((char *)"getattr", arg_types, args);
-    //rpc_ret = 0;
-	//args[2] = (void*)(& rpc_ret);
-    //args[1] = statbuf;
-    //statbuf->st_atime = 0;
-    //statbuf->st_mtime = 0;
-    //statbuf->st_size = 0;
-    //statbuf->st_mode = O_RDONLY;
+    int rpc_ret = rpcCall((char *)"getattr", arg_types, args);
 
-    //DLOG("after getattrib rpcCall %d this\n",rpc_ret);
     // HANDLE THE RETURN
     // The integer value watdfs_cli_getattr will return.
     int fxn_ret = 0;
     if (rpc_ret < 0) {
-        //DLOG("getattr rpc failed with error '%d'\n", rpc_ret);
+        DLOG("getattr rpc failed with error '%d'", rpc_ret);
         // Something went wrong with the rpcCall, return a sensible return
         // value. In this case lets return, -EINVAL
         fxn_ret = -EINVAL;
@@ -283,11 +251,7 @@ int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
         // from the server is not 0, that is it may be -errno. Therefore, we
         // should set our function return value to the retcode from the server.
 
-        // TODO: set the function return value to the return code from the server.
-        retcode = (int*)args[2];
-        fxn_ret = *retcode;
-		cout <<"return value and fxn_ret" << *retcode << endl << fxn_ret << endl;
-        //DLOG("return code for watdfs_rpc_getattr %d    %d",fxn_ret,retcode);
+        fxn_ret = retcode;
     }
 
 
@@ -299,7 +263,7 @@ int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
     }
 
     // Clean up the memory we have allocated.
-    free(args);
+    delete []args;
 
     // Finally return the value we got from the server.
     return fxn_ret;
@@ -307,12 +271,11 @@ int watdfs_rpc_getattr(void *userdata, const char *path, struct stat *statbuf) {
 }
 
 
-
 // CREATE, OPEN AND CLOSE
 int watdfs_rpc_mknod(void *userdata, const char *path, mode_t mode, dev_t dev) {
     // Called to create a file.
 //##################ADDED
-    DLOG("watdfs_cli_mknod called for '%s'", path);
+    DLOG("watdfs_rpc_mknod called for '%s'", path);
 
     // getattr has 4 arguments.
     int ARG_COUNT = 4;
@@ -378,15 +341,10 @@ int watdfs_rpc_mknod(void *userdata, const char *path, mode_t mode, dev_t dev) {
 }
 
 
-
-
 int watdfs_rpc_open(void *userdata, const char *path, struct fuse_file_info *fi) {
     // Called during open.
     // You should fill in fi->fh.
-    DLOG("watdfs_cli_open called for '%s'", path);
-
-//TO DO : CHECK IF FILE EXIST
-    //if ( fi. &&(fi->flags & O_CREAT != 0)){ }
+    DLOG("watdfs_rpc_open called for '%s'", path);
 
     // getattr has 3 arguments.
     int ARG_COUNT = 3;
@@ -433,7 +391,6 @@ int watdfs_rpc_open(void *userdata, const char *path, struct fuse_file_info *fi)
     else {
         fxn_ret = *retcode;
     }
-    fi->fh = fxn_ret;
 
     // Clean up the memory we have allocated.
     delete []args;
@@ -443,11 +400,9 @@ int watdfs_rpc_open(void *userdata, const char *path, struct fuse_file_info *fi)
 }
 
 
-
-
 int watdfs_rpc_release(void *userdata, const char *path, struct fuse_file_info *fi) {
     // Called during close, but possibly asynchronously.
-    DLOG("watdfs_cli_release called for '%s'", path);
+    DLOG("watdfs_rpc_release called for '%s'", path);
 
     // getattr has 3 arguments.
     int ARG_COUNT = 3;
@@ -502,8 +457,6 @@ int watdfs_rpc_release(void *userdata, const char *path, struct fuse_file_info *
 }
 
 
-
-
 // READ AND WRITE DATA
 int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
     // Read size amount of data at offset of file into buf.
@@ -521,12 +474,8 @@ int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, of
     // The path has string length (strlen) + 1 (for the null character).
     int pathlen = strlen(path) + 1;
 
-    size_t rpcLimit = MAX_ARRAY_LEN;
-    //size_t inputSize = size;
-    off_t startOffset = offset;
-    int numberOfCalls = (size - 1)/(double)rpcLimit + 1 ;
     int fxn_ret = 0;
-    int totalRead = 0;
+    size_t totalRead = 0;
 
 
     arg_types[0] =
@@ -547,17 +496,14 @@ int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, of
     args[4] = (void*) fi;
     args[5] = (void*) &retcode;
 
-    DLOG("Number of iterations: %d\n", numberOfCalls);
-
-    for (int i = 0; i < numberOfCalls ; i++){
-        args[1] = (void *)((char *) (buf + i* rpcLimit));
-        size_t chunkSize = (i == numberOfCalls - 1) ? (size - i * rpcLimit) : rpcLimit;
-        args[2] = (void*) &chunkSize; //size is always == rpcLimit. except for the last time which == inputSize - i*rpcLimit;
-        off_t newOffset = startOffset + i * rpcLimit;
-        args[3] = (void *) &newOffset;
-
+    while (totalRead < size) {
+        size_t chunkSize = min(size - totalRead, (size_t) MAX_ARRAY_LEN);
+        off_t newOffset = offset + totalRead;
         arg_types[1] =
-                (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR<< 16u) | (uint)chunkSize;// buf ;
+                (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR<< 16u) | (uint) chunkSize; // buf
+        args[1] = (void *) (buf + totalRead);
+        args[2] = (void*) &chunkSize;
+        args[3] = (void *) &newOffset;
 
         // MAKE THE RPC CALL
         int rpc_ret = rpcCall((char *)"read", arg_types, args);
@@ -565,37 +511,31 @@ int watdfs_rpc_read(void *userdata, const char *path, char *buf, size_t size, of
         //handling rpcCall error
         if (rpc_ret < 0) {
             DLOG("read rpc failed with error '%d'", rpc_ret);
-            fxn_ret = -EINVAL; // Handle the rpcCall error appropriately.//
+            fxn_ret = -EINVAL;
             break;
         }
-        else {
+        if (retcode < 0) {
             fxn_ret = retcode;
-            if(fxn_ret < 0){
-                totalRead = fxn_ret;
-                break;
-            }
-            totalRead += fxn_ret;
+            break;
         }
-
+        totalRead += retcode;
+        if ((size_t) retcode < chunkSize) { //end of the file
+            break;
+        }
     }
-
 
     // Clean up the memory we have allocated.
     delete []args;
     // Finally return the value we got from the server.
-    return totalRead;
-
+    return fxn_ret < 0 ? fxn_ret : (int) totalRead;
 }
-
-
-
 
 
 int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
     // Write size amount of data at offset of file from buf.
     // Remember that size may be greater than the maximum array size of the RPC
     // library.
-    DLOG("watdfs_cli_write called for '%s'", path);
+    DLOG("watdfs_rpc_write called for '%s'", path);
     // getattr has 3 arguments.
     int ARG_COUNT = 6;
     // Allocate space for the output arguments.
@@ -607,17 +547,12 @@ int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t s
     int pathlen = strlen(path) + 1;
 
 
-    size_t rpcLimit = MAX_ARRAY_LEN;
-    //size_t inputSize = size;
-    //off_t startOffset = offset;
-    int numberOfCalls = (size - 1)/(double)rpcLimit + 1 ;
     int fxn_ret = 0;
-    int totalWrite = 0;
+    size_t totalWrite = 0;
 
 
     arg_types[0] =
             (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | (uint) pathlen; //path
-
 
 
     arg_types[2] = (1u << ARG_INPUT) | (ARG_LONG << 16u) ; //size
@@ -630,24 +565,23 @@ int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t s
 
 
     arg_types[5] = (1u << ARG_OUTPUT) | (ARG_INT << 16u) ; //retcode
-    int *retcode = new int(0);
+    int retcode = 0;
 
     arg_types[6] = 0;
 
     args[0] = (void *)path;
     args[4] = (void*) fi;
-    args[5] = (void*) retcode;
+    args[5] = (void*) &retcode;
 
 
-    for (int i = 0 ; i < numberOfCalls ; i++){
-        args[1] = (void *) ((char *)(buf + rpcLimit * i));
-        size_t chunkSize = (i == numberOfCalls - 1) ? (size - i * rpcLimit) : rpcLimit;
-        args[2] = (void*) &chunkSize;
-        off_t newOffset = offset + i * rpcLimit;
-        args[3] = (void *) &newOffset;
-
+    while (totalWrite < size) {
+        size_t chunkSize = min(size - totalWrite, (size_t) MAX_ARRAY_LEN);
+        off_t newOffset = offset + totalWrite;
         arg_types[1] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR<< 16u) | chunkSize;// buf ;
+                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR<< 16u) | (uint) chunkSize; // buf
+        args[1] = (void *) (buf + totalWrite);
+        args[2] = (void*) &chunkSize;
+        args[3] = (void *) &newOffset;
 
         // MAKE THE RPC CALL
         int rpc_ret = rpcCall((char *)"write", arg_types, args);
@@ -655,32 +589,29 @@ int watdfs_rpc_write(void *userdata, const char *path, const char *buf, size_t s
         //handling rpcCall error
         if (rpc_ret < 0) {
             DLOG("write rpc failed with error '%d'", rpc_ret);
-            fxn_ret = -EINVAL; // Handle the rpcCall error appropriately.//
+            fxn_ret = -EINVAL;
             break;
         }
-        else {
-            fxn_ret = *retcode;
-            if (fxn_ret<0) {
-                totalWrite = fxn_ret;
-                break;
-            }
-            totalWrite += fxn_ret;
+        if (retcode < 0) {
+            fxn_ret = retcode;
+            break;
         }
-
+        totalWrite += retcode;
+        if ((size_t) retcode < chunkSize) { //the server could not write everything
+            break;
+        }
     }
 
     // Clean up the memory we have allocated.
     delete []args;
-    delete retcode;
     // Finally return the value we got from the server.
-    return totalWrite;
+    return fxn_ret < 0 ? fxn_ret : (int) totalWrite;
 }
-
 
 
 int watdfs_rpc_truncate(void *userdata, const char *path, off_t newsize) {
     // Change the file size to newsize.
-    DLOG("watdfs_cli_truncate called for '%s'", path);
+    DLOG("watdfs_rpc_truncate called for '%s'", path);
 
     // getattr has 3 arguments.
     int ARG_COUNT = 3;
@@ -735,10 +666,9 @@ int watdfs_rpc_truncate(void *userdata, const char *path, off_t newsize) {
 }
 
 
-
 int watdfs_rpc_fsync(void *userdata, const char *path, struct fuse_file_info *fi) {
     // Force a flush of file data.
-    DLOG("watdfs_cli_fsync called for '%s'", path);
+    DLOG("watdfs_rpc_fsync called for '%s'", path);
 
     // getattr has 3 arguments.
     int ARG_COUNT = 3;
@@ -793,11 +723,10 @@ int watdfs_rpc_fsync(void *userdata, const char *path, struct fuse_file_info *fi
 }
 
 
-
 // CHANGE METADATA
 int watdfs_rpc_utimensat(void *userdata, const char *path, const struct timespec ts[2]) {
     // Change file access and modification times.
-    DLOG("watdfs_cli_utimensat called for '%s'", path);
+    DLOG("watdfs_rpc_utimensat called for '%s'", path);
 
     // getattr has 3 arguments.
     int ARG_COUNT = 3;
@@ -849,27 +778,9 @@ int watdfs_rpc_utimensat(void *userdata, const char *path, const struct timespec
     delete retcode;
     // Finally return the value we got from the server.
     return fxn_ret;
-    //the last!
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 //---------------------------------------------------------------------------------
@@ -938,15 +849,11 @@ void watdfs_cli_destroy(void *userdata) {
 //---------------------------------------------------------------------------------------A3
 
 
-
 /*
 int abs(void *userdata){
     struct globalUserdata *a = (struct globalUserdata*) userdata;
     a->path_to_cache;
 }*/
-
-
-
 
 
 int download_from_server(void *userdata, const char *path){
@@ -1078,9 +985,6 @@ int download_from_server(void *userdata, const char *path){
 }
 
 
-
-
-
 int upload_to_server(void *userdata, const char *path){
     struct globalUserdata *gu = (struct globalUserdata*) userdata;
 
@@ -1201,7 +1105,6 @@ int upload_to_server(void *userdata, const char *path){
 }
 
 
-
 int freshness_check(void *userdata, const char *path){ // 1 for validation of file freshness, 0 for file is not fresh!
     struct globalUserdata *gu = (struct globalUserdata*) userdata;
     int fxn_ret = 0;
@@ -1255,7 +1158,6 @@ int freshness_check(void *userdata, const char *path){ // 1 for validation of fi
 }
 
 
-
 //---------------------------------------------------------------------------------------------------------local functions
 int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi) {
 
@@ -1295,8 +1197,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     struct stat *statbuf = new struct stat;
     DLOG("before get_attribute full path:\n%s\n", cli_file_path);
     DLOG("before get_attribute rel path:\n%s\n", path);
-
-
 
 
     DLOG("Path value before getat in download_from_server %s\n", path);
@@ -1452,8 +1352,6 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
 }
 
 
-
-
 int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
     DLOG("---watdfs_cli_getattr called for local operations----%s",path);
     statbuf = new struct stat;
@@ -1594,8 +1492,6 @@ int watdfs_cli_mknod(void *userdata, const char *path, mode_t mode, dev_t dev) {
 }
 
 
-
-
 int watdfs_cli_release(void *userdata, const char *path, struct fuse_file_info *fi) {
     DLOG("---watdfs_cli_release called for local operations----");
     int fxn_ret = 0;
@@ -1664,7 +1560,6 @@ int watdfs_cli_release(void *userdata, const char *path, struct fuse_file_info *
     return fxn_ret;
 
 }
-
 
 
 int watdfs_cli_read(void *userdata, const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
@@ -1792,9 +1687,6 @@ int watdfs_cli_write(void *userdata, const char *path, const char *buf, size_t s
     }
 
 }
-
-
-
 
 
 int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
@@ -1954,10 +1846,6 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
 }   
 
 
-
-
-
-
 int watdfs_cli_utimensat(void* userdata, const char* path, const struct timespec ts[2]) {
     DLOG("---watdfs_cli_utimensat called for local operations----");
     int fxn_ret = 0;
@@ -1991,7 +1879,6 @@ int watdfs_cli_utimensat(void* userdata, const char* path, const struct timespec
 
     ts_t->tv_sec = statbuf->st_mtime;
     ts_t->tv_nsec = ((long)statbuf->st_mtime) % 1000000000;
-
 
 
     DLOG("---before if----");
@@ -2070,8 +1957,3 @@ int watdfs_cli_fgetattr(void* userdata, const char* path, struct stat* statbuf, 
 
     return watdfs_cli_getattr(userdata, path, statbuf);
 }
-
-
-
-
-
