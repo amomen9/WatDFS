@@ -1183,6 +1183,16 @@ int freshness_check(void *userdata, const char *path){ // 1 for validation of fi
 
 
 //---------------------------------------------------------------------------------------------------------local functions
+// Creates the cached copy of a file. A copy left by an earlier open is kept and reused.
+int create_cached_copy(const char *cli_file_path, mode_t mode, dev_t dev){
+    if(mknod(cli_file_path, mode, dev) < 0 && errno != EEXIST){
+        DLOG("---failed to create the cached copy of the file on the client---");
+        return -errno;
+    }
+    return 0;
+}
+
+
 int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi) {
 
     DLOG("---watdfs_cli_open called for local operations----");
@@ -1216,9 +1226,9 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
         if(rpc_mknod < 0){
             fxn_ret = rpc_mknod;
         }
-        ret = mknod(cli_file_path, 0664, 0);
+        ret = create_cached_copy(cli_file_path, 0664, 0);
         if(ret < 0){
-            fxn_ret = -errno;
+            fxn_ret = ret;
         }
         if(flag_is_write){
             struct fuse_file_info *server_fi  = new struct fuse_file_info;
@@ -1264,10 +1274,9 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     }
 
     if(rpc_getattr == 0){
-        ret = mknod(cli_file_path, 0664, 0);
+        ret = create_cached_copy(cli_file_path, 0664, 0);
         if(ret < 0){
-            fxn_ret = -errno;
-            DLOG("---failed to create file on the clien in watdfs_cli_open function---");
+            fxn_ret = ret;
             delete cli_file_path;
             delete statbuf;
             return fxn_ret;
@@ -1417,47 +1426,18 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
 
 int watdfs_cli_mknod(void *userdata, const char *path, mode_t mode, dev_t dev) {
     DLOG("---watdfs_cli_mknod called for local operations----");
-    int fxn_ret = 0;
-    int ret = 0;
 
-    struct globalUserdata *gd = (struct globalUserdata*) userdata;
+// 1: create the file on the server, which returns -EEXIST if it is there already
+    int fxn_ret = watdfs_rpc_mknod((void *)userdata, path, mode, dev);
+    if(fxn_ret < 0){
+        DLOG("---failed to create file on the server in watdfs_cli_mknod function---");
+        return fxn_ret;
+    }
+
+// 2: create the cached copy
     char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
-    string str_path (path);
+    fxn_ret = create_cached_copy(cli_file_path, mode, dev);
 
-// 1: check if the file exist on the server
-    struct stat *statbuf = new struct stat;
-    int rpc_getattr = watdfs_rpc_getattr((void *)userdata, path, statbuf);
-
-    if(rpc_getattr< 0){ //maybe file does not exist on the server
-        int rpc_mknod = watdfs_rpc_mknod((void *)userdata, path, mode, dev);
-        if(rpc_mknod < 0){
-            DLOG("---failed to create file on the server in watdfs_cli_mknod function---");
-            fxn_ret = rpc_mknod;
-        }
-        ret = mknod(cli_file_path, mode, dev);
-        if(ret < 0){
-            DLOG("---failed to create file on the client in watdfs_cli_mknod function---");
-            fxn_ret = -errno;
-        }
-    }
-    else{ //file exist on the server
-        if(!check_file_is_open((void *)userdata, path)){
-            ret = mknod(cli_file_path, mode, dev);
-            if(ret < 0){
-                DLOG("---failed to create file on the client in watdfs_cli_mknod function---");
-                fxn_ret = -errno;
-            }   
-        }
-        else{
-            DLOG("---file is already exist on both client and server side---");
-            return -EEXIST;
-        }
-        
-
-    }
-    
-    
     delete cli_file_path;
     return fxn_ret;
 }
