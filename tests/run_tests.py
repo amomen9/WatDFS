@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 INTERVAL = 2
 EXPIRED = INTERVAL + 0.3
+LONG_INTERVAL = 4  # for the reader in freshness: one RPC can take 44 ms on one machine, and an open and a close need about 25
 
 
 # One server and its clients, each with a cache and a mount directory of its own.
@@ -76,7 +77,10 @@ class Env:
         for i, proc in enumerate(self.clients):
             if proc.poll() is not None:
                 problems.append('client %d ended early with %s' % (i, proc.returncode))
-            subprocess.run(['fusermount', '-u', self.path('mount%d' % i)], stderr=subprocess.DEVNULL)
+            mount = self.path('mount%d' % i)
+            ### a release that is still uploading keeps the mount busy; -z is only for a file left open by a failed test
+            if not wait_for(lambda: not os.path.ismount(mount) or subprocess.run(['fusermount', '-u', mount], stderr=subprocess.DEVNULL).returncode == 0):
+                subprocess.run(['fusermount', '-uz', mount])
         for i, proc in enumerate(self.clients):
             try:
                 if proc.wait(20) != 0:
@@ -360,9 +364,9 @@ def freshness(e):
     before = len(e.rpc_calls(1))
     check(os.pread(fd, 3, 0), b'old')
     check(len(e.rpc_calls(1)), before)
-    time.sleep(EXPIRED)
+    time.sleep(LONG_INTERVAL + 0.3)
     check(os.pread(fd, 3, 0), b'new')
-    time.sleep(EXPIRED)
+    time.sleep(LONG_INTERVAL + 0.3)
     before = len(e.rpc_calls(1))
     check(os.pread(fd, 3, 0), b'new')
     check(e.rpc_calls(1)[before:], ['getattr'])
@@ -497,8 +501,11 @@ COMMON = [mount_root, write_read, reopen, empty_file, large_file, exact_chunks, 
 # Every group has its own server and clients: (cache intervals, server file limit, tests).
 GROUPS = {
     'A2': [((5, 5), None, COMMON + [remote_access]), ((5,), None, [protocol])],
-    'A3': [((INTERVAL, INTERVAL), None, COMMON + [open_twice, second_writer, concurrent_readers, read_only_changes]),
-           ((INTERVAL, INTERVAL), None, [freshness, write_mode_stat, periodic_upload]),
+    'A3': [((INTERVAL, INTERVAL), None, COMMON[:5]), ((INTERVAL, INTERVAL), None, COMMON[5:10]),
+           ((INTERVAL, INTERVAL), None, COMMON[10:]),
+           ((INTERVAL, INTERVAL), None, [open_twice, second_writer, concurrent_readers, read_only_changes]),
+           ((INTERVAL, LONG_INTERVAL), None, [freshness]),
+           ((INTERVAL,), None, [write_mode_stat, periodic_upload]),
            ((INTERVAL, INTERVAL), None, [fsync_validates, failed_refresh]),
            ((INTERVAL,), 100000, [failed_upload]),
            ((INTERVAL, 0), None, [atomic]),
