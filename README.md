@@ -59,7 +59,7 @@ A Linux system with **g++** (C++14), **make**, **pkg-config** and the FUSE 2 dev
 
 ## Testing in action: server and client on two systems
 
-The three setups below each run the server on one Linux system and the client on another, all on one Windows PC. They are independent of each other, so any one of them is enough:
+The three setups below each run the server on one Linux system and the client on another, all on one PC. They are independent of each other, so any one of them is enough. Setup 1 also lists alternatives to WSL, for Linux and macOS as well:
 
 | Setup | Server and client share | Extra step |
 |---|---|---|
@@ -71,7 +71,7 @@ What holds for all three:
 
 - The starter files listed under [Starter code](#starter-code) must be in **A2** and **A3**. The two **.a** libraries are built for x86-64, so the PC has to be x86-64 as well.
 - The commands use **A3**. For A2, replace **A3** by **A2** in the paths.
-- The PowerShell commands are run in the root directory of this repository.
+- The PowerShell commands are run in the root directory of this repository. Those for Docker work unchanged in a Linux or macOS shell.
 - The client refuses to run as root, so it is started by an ordinary user.
 - **Never run ls in the mount directory, and do not use tab completion there.** The course library does not implement directory listing, and the client crashes on it. Files are opened by their name instead. After such a crash, every access gives "Transport endpoint is not connected" ("Socket not connected" on Alpine); **fusermount -u** on the mount directory and a new start of the client solve it. Deleting, renaming and making directories are not implemented either, but only give an error.
 
@@ -157,6 +157,94 @@ fusermount -u /tmp/watdfs/mount
 wsl --unregister watdfs-client
 wsl --unregister watdfs-server
 ```
+
+#### Alternatives to WSL: Multipass, LXD, Lima, VMware and VirtualBox
+
+WSL exists only on Windows. The same test can be done with two virtual machines (VMs) or system containers from one of these tools:
+
+| Tool | Runs on | What it gives | Address of the server |
+|---|---|---|---|
+| Multipass | Windows, macOS, Linux | two Ubuntu VMs from the command line | its IP address |
+| LXD | Linux | two Ubuntu system containers, the lightest option | **watdfs-server** |
+| Lima | macOS, Linux | two Ubuntu VMs from the command line | **lima-watdfs-server.internal** |
+| VMware Workstation or Fusion | Windows, Linux, macOS | two VMs installed by hand | its IP address |
+| VirtualBox | Windows, Linux, macOS | two VMs installed by hand | its IP address |
+
+Unlike two WSL distros, these systems also have separate network addresses, so the RPCs really go from one system to the other. On a Mac with Apple silicon only Lima is an option, because the course libraries need an x86-64 system and Lima can emulate one.
+
+Only creating the systems, opening a shell and cleaning up are different, and are given below. **Everything in between is the same as above for WSL**, from the build to the test suites, with two changes:
+
+- **SERVER_ADDRESS** is the address from the table instead of **localhost**. An IP address is shown by **hostname -I** on the server.
+- The file on the server is shown by running **cat /tmp/watdfs/server/myfile.txt** in a shell on the server.
+
+The commands below are run in the root directory of this repository. LXD was tried out with them; Multipass, Lima, VMware and VirtualBox were not.
+
+**Multipass.** The files are copied to the home directory of each VM, which is also where the shell starts:
+
+```bash
+multipass launch 24.04 --name watdfs-server --cpus 2 --memory 2G --disk 10G
+multipass launch 24.04 --name watdfs-client --cpus 2 --memory 2G --disk 10G
+multipass transfer -r A2 A3 tests watdfs-server:.
+multipass transfer -r A2 A3 tests watdfs-client:.
+```
+
+A shell is opened with **multipass shell watdfs-server** and **multipass shell watdfs-client**. To clean up:
+
+```bash
+multipass delete --purge watdfs-client watdfs-server
+```
+
+**LXD.** The repository is made visible in both containers as **/src**, read-only:
+
+```bash
+sudo snap install lxd
+sudo lxd init --minimal
+for side in server client; do
+  sudo lxc launch ubuntu:24.04 watdfs-$side
+  sudo lxc config device add watdfs-$side src disk source="$PWD" path=/src readonly=true
+done
+```
+
+A shell is opened with **sudo lxc exec watdfs-server -- su - ubuntu**, and the same for **watdfs-client**. Before the build, go to the files with **cd /src**. To clean up:
+
+```bash
+sudo lxc delete --force watdfs-client watdfs-server
+```
+
+**Lima** (version 2). The network **lima:user-v2** is what lets the two VMs reach each other. On Apple silicon, add **--arch=x86_64**; this needs QEMU and is slow:
+
+```bash
+limactl start -y --name=watdfs-server --network=lima:user-v2 template:ubuntu-24.04
+limactl start -y --name=watdfs-client --network=lima:user-v2 template:ubuntu-24.04
+```
+
+A shell is opened with **limactl shell watdfs-server** and **limactl shell watdfs-client**. Lima shows the home directory of the computer in the VM, read-only, so if the repository is somewhere in there, the shell starts in it. To clean up:
+
+```bash
+limactl delete --force watdfs-client watdfs-server
+```
+
+**VMware and VirtualBox.** These need a VM that is installed by hand and then cloned:
+
+1. Create a VM named **watdfs-server** with 2 processors, 2 GB of memory and a disk of 15 GB.
+2. Set up its network, before the installation. In VMware, the default (NAT, Network Address Translation) is fine. In VirtualBox, the default NAT gives every VM a network of its own, so the two cannot reach each other: keep it as adapter 1 for the internet, and add a **host-only** network as adapter 2.
+3. Install Ubuntu Server 24.04 from its ISO image, and select **Install OpenSSH server** on the way.
+4. Shut it down, and make a full clone of it named **watdfs-client**, with new MAC addresses. Start only the clone and give it an identity of its own; otherwise both VMs can get the same IP address:
+
+   ```bash
+   sudo hostnamectl set-hostname watdfs-client
+   sudo truncate -s 0 /etc/machine-id
+   sudo reboot
+   ```
+
+5. Start **watdfs-server** too, and look up the address of each VM with **hostname -I**. VirtualBox shows two; the right one is that of the host-only network, usually **192.168.56.x**, and not **10.0.2.15**.
+6. Copy the files to the home directory of each VM, from the computer itself:
+
+   ```bash
+   scp -r A2 A3 tests <user>@<address of the VM>:
+   ```
+
+A shell is opened in the window of the VM, or with **ssh <user>@<address of the VM>**. To clean up, delete both VMs in the program. A bridged network would work as well, but the server has no access control: everybody on the same local network could then read and change the files in its directory.
 
 ---
 
