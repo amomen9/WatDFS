@@ -1197,10 +1197,8 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
 
     DLOG("---watdfs_cli_open called for local operations----");
     int fxn_ret = 0;
-    int ret = 0;
 
     char *cli_file_path = get_full_path(userdata, path);
-    string str_cli_file_path (cli_file_path);
     string str_path (path);
 
     struct globalUserdata *gd = (struct globalUserdata*) userdata;
@@ -1217,124 +1215,67 @@ int watdfs_cli_open(void *userdata, const char *path, struct fuse_file_info *fi)
     }
 
 
-//2: check if file exist on the server
-    struct stat *statbuf = new struct stat;
-    int rpc_getattr = watdfs_rpc_getattr((void *)userdata, path, statbuf);
-
-    if(rpc_getattr < 0 && (file_flags & O_CREAT) == O_CREAT){
-        int rpc_mknod = watdfs_rpc_mknod((void *)userdata, path, 0664, 0);
-        if(rpc_mknod < 0){
-            fxn_ret = rpc_mknod;
-        }
-        ret = create_cached_copy(cli_file_path, 0664, 0);
-        if(ret < 0){
-            fxn_ret = ret;
-        }
-        if(flag_is_write){
-            struct fuse_file_info *server_fi  = new struct fuse_file_info;
-            server_fi->flags = file_flags;
-            int rpc_open = watdfs_rpc_open((void *)userdata, path, server_fi);
-            if(rpc_open < 0){
-                if(rpc_open == -EACCES){
-                    DLOG("---your requested flag to open is write, and there is writer on the file on server side---");
-                }
-                fxn_ret = rpc_open;
-
-                delete cli_file_path;
-                delete server_fi;
-                delete statbuf;
-                return fxn_ret;
-            }
-            if(rpc_open == 0){
-                gd->openFiles[str_path].server_info = server_fi;
-            }
-        }
-        //open file in cliet side
-        int open_ret = open(cli_file_path,file_flags);
-        if(open_ret < 0){
-            fxn_ret = -errno;
-
-            delete cli_file_path;
-            delete statbuf;
-            return fxn_ret;
-        }
-        if(open_ret == 0){
-            gd->openFiles[str_path].fh = open_ret;
-            gd->openFiles[str_path].is_open = true;
-            gd->openFiles[str_path].open_mode = file_flags;
-
-            //fill the fi.fh
-            fi->fh = open_ret;
-
-            delete cli_file_path;
-            delete statbuf;
-            return 0;
-        }
-    
+//2: check if file exist on the server, and create it there if O_CREAT asks for it
+    struct stat statbuf;
+    fxn_ret = watdfs_rpc_getattr((void *)userdata, path, &statbuf);
+    if(fxn_ret == -ENOENT && (file_flags & O_CREAT) == O_CREAT){
+        fxn_ret = watdfs_rpc_mknod((void *)userdata, path, 0664, 0);
+    }
+    if(fxn_ret == 0){
+        fxn_ret = create_cached_copy(cli_file_path, 0664, 0);
+    }
+    if(fxn_ret < 0){
+        delete cli_file_path;
+        return fxn_ret;
     }
 
-    if(rpc_getattr == 0){
-        ret = create_cached_copy(cli_file_path, 0664, 0);
-        if(ret < 0){
-            fxn_ret = ret;
+//3: a writer opens the file on the server before the download, so that no other writer can change it in between
+    int open_flags = file_flags & ~(O_CREAT | O_EXCL); //the file exists on both sides now
+    struct fuse_file_info *server_fi = nullptr;
+    if(flag_is_write){
+        server_fi = new struct fuse_file_info();
+        server_fi->flags = open_flags;
+        fxn_ret = watdfs_rpc_open((void *)userdata, path, server_fi);
+        if(fxn_ret < 0){ //-EACCES if another client has the file open for writing
+            DLOG("---failed to open file on the server in watdfs_cli_open function %d---", fxn_ret);
+            delete server_fi;
             delete cli_file_path;
-            delete statbuf;
             return fxn_ret;
         }
+    }
 
-        int download_ret = download_from_server((void *)userdata, path);
-            if(download_ret < 0){
-                fxn_ret = download_ret;
-                DLOG("---failed to download file from the server in watdfs_cli_open function---");
-                delete cli_file_path;
-                delete statbuf;
-                return fxn_ret;
-        }
-
-        if(flag_is_write){
-            struct fuse_file_info *server_fi  = new struct fuse_file_info;
-            server_fi->flags = file_flags;
-            int rpc_open = watdfs_rpc_open((void *)userdata, path, server_fi);
-            if(rpc_open < 0){
-                if(rpc_open == -EACCES){
-                    DLOG("---your requested flag to open is write, and there is writer on the file on server side---");
-                }
-                fxn_ret = rpc_open;
-
-                delete cli_file_path;
-                delete server_fi;
-                delete statbuf;
-                return fxn_ret;
-            }
-            if(rpc_open == 0){
-                gd->openFiles[str_path].server_info = server_fi;
-            }
-        }
-        //open file in cliet side
-        int open_ret = open(cli_file_path,file_flags);
+//4: download the file and open the cached copy
+    int open_ret = -1;
+    fxn_ret = download_from_server((void *)userdata, path);
+    if(fxn_ret == 0){
+        open_ret = open(cli_file_path, open_flags);
         if(open_ret < 0){
             fxn_ret = -errno;
-
-            delete cli_file_path;
-            delete statbuf;
-            return fxn_ret;
         }
-        if(open_ret == 0){
-            gd->openFiles[str_path].fh = open_ret;
-            gd->openFiles[str_path].is_open = true;
-            gd->openFiles[str_path].open_mode = file_flags;
-
-            //fill the fi.fh
-            fi->fh = open_ret;
-
-            delete cli_file_path;
-            delete statbuf;
-            return 0;
-        }
-
     }
+    delete cli_file_path;
+
+    if(fxn_ret < 0){
+        DLOG("---failed to download or open the cached copy in watdfs_cli_open function %d---", fxn_ret);
+        if(server_fi != nullptr){
+            watdfs_rpc_release((void *)userdata, path, server_fi);
+            delete server_fi;
+        }
+        return fxn_ret;
+    }
+
+//5: register the open file (Tc was set by the download)
+    struct fileInfo &info = gd->openFiles[str_path];
+    info.fh = open_ret;
+    info.is_open = true;
+    info.open_mode = file_flags;
+    info.server_info = server_fi;
+    fi->fh = open_ret;
+
     return 0;
 }
+
+
 
 
 
