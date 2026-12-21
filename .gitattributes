@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Linux reads these files, so they never get Windows line endings
+Makefile text eol=lf
+*.sh text eol=lf
