@@ -1,4 +1,4 @@
-//
+// 
 // Starter code for CS 454/654
 // You SHOULD change this file
 //
@@ -20,69 +20,65 @@ INIT_LOG
 #include "rw_lock.h"
 #include <map>
 #include <string>
+#include "watdfs_server.h"
 using namespace std;
 
 // Global state server_persist_dir.
-char *server_persist_dir = nullptr;
+char* server_persist_dir = nullptr;
 
 // Important: the server needs to handle multiple concurrent client requests.
 // You have to be careful in handling global variables, especially for updating them.
 // Hint: use locks before you update any global variable.
 //---------------------------------------------------------------------------------------ADDED
-struct fileInfo{
-    rw_lock_t *lock;
-    int file_mode; 
+rw_lock_t lock;
+
+struct fileInfo {
+    rw_lock_t* lock;
+    int file_mode;
+    int fh;
 };
 
 
 map<string, struct fileInfo > openFiles; //the first element is file path and second is fileInfo
-pthread_mutex_t openFilesMutex = PTHREAD_MUTEX_INITIALIZER; //guards openFiles, the RPC library uses several threads
-
-// Returns the transfer lock of a file. It is created on first use and never replaced.
-rw_lock_t *get_file_lock(char *short_path){
-    string str_path (short_path);
-
-    pthread_mutex_lock(&openFilesMutex);
-    struct fileInfo &info = openFiles[str_path];
-    if(info.lock == nullptr){
-        info.lock = new rw_lock_t;
-        rw_lock_init(info.lock);
-    }
-    rw_lock_t *lock = info.lock;
-    pthread_mutex_unlock(&openFilesMutex);
-
-    return lock;
-}
 
 //---------------------------------------------------------------------------------------ADDED
 
-int check_file_is_open(char *short_path){
-    string str_path (short_path);
+bool is_file_open(char* short_path) {
+    string str_path(short_path);
 
-    if(openFiles.find(str_path) != openFiles.end()){
-        if(openFiles[str_path].file_mode > 0)
-            return 1;
-        }
-    return 0;
+    if (openFiles.find(str_path) != openFiles.end()) {
+        if (openFiles[str_path].file_mode > 0)
+            return true;
+    }
+    return false;
 }
 
-int file_mode_is_write(int open_mode){
-    if((open_mode & O_WRONLY) == O_WRONLY || (open_mode & O_RDWR) == O_RDWR)
-        return 1;
-    return 0;
-}
+bool is_file_descriptor_existant_for_write(char* short_path) {
+    string str_path(short_path);
 
-
-int file_is_open_in_write_mode(char *short_path){
-    string str_path (short_path);
-
-    if(check_file_is_open(short_path)){
-        if(file_mode_is_write(openFiles[str_path].file_mode)){
+    if (openFiles.find(str_path) != openFiles.end()) {
+        if (openFiles.find(str_path)->second.fh < 0)
+            return 0;
+        else
             return 1;
-        }
     }
     return 0;
 }
+
+bool is_file_open_in_write_mode(char* short_path)
+{
+	string str_path(short_path);    
+    return (openFiles.find(str_path)->second.file_mode == O_WRONLY || openFiles.find(str_path)->second.file_mode == O_RDWR);
+    
+}
+
+
+bool client_file_mode_is_write(int open_mode) {    
+        return ((open_mode & O_WRONLY) == O_WRONLY || (open_mode & O_RDWR) == O_RDWR);
+    
+}
+
+
 
 
 // We need to operate on the path relative to the server_persist_dir.
@@ -90,12 +86,12 @@ int file_is_open_in_write_mode(char *short_path){
 // server_persist_dir. The character array is allocated on the heap, therefore
 // it should be freed after use.
 // Tip: update this function to return a unique_ptr for automatic memory management.
-char *get_full_path(char *short_path) {
+char* get_serv_full_path(char* short_path) {
     int short_path_len = strlen(short_path);
     int dir_len = strlen(server_persist_dir);
     int full_len = dir_len + short_path_len + 1;
 
-    char *full_path = (char *)malloc(full_len);
+    char* full_path = (char*)malloc(full_len);
 
     // First fill in the directory.
     strcpy(full_path, server_persist_dir);
@@ -108,51 +104,80 @@ char *get_full_path(char *short_path) {
 
 
 //---------------------------------------------------------------------------------------A3
-int watdfs_lock(int *argTypes, void **args) {
-    DLOG("---starting lock---");
+int watdfs_lock(int* argTypes, void** args) {
 
-    char *short_path = (char *)args[0];
-    rw_lock_mode_t *mode = (rw_lock_mode_t *)args[1];
-    int *ret = (int*)args[2];
+    DLOG("---starting lock---");
+    return 0;
+    char* short_path = (char*)args[0];
+    rw_lock_mode_t* mode = (rw_lock_mode_t*)args[1];
+    int* ret = (int*)args[2];
+
+    char* full_path = get_serv_full_path(short_path);
 
     // Initially we set the return code to be 0.
     *ret = 0;
 
-    //openFilesMutex is not held here, because this call can block
-    int sys_ret = rw_lock_lock(get_file_lock(short_path), *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
+    //make system call
+    DLOG("relative and full paths to lock are %s     %s\n", short_path, full_path);
 
-    if (sys_ret != 0) {
-        *ret = sys_ret > 0 ? -sys_ret : sys_ret; //pthread errors are positive, rw_lock errors negative
+    string short_path_str(short_path);
+    int sys_ret = 0;
+    if (short_path_str != "/") {
+        sys_ret = rw_lock_lock(openFiles[short_path_str].lock, *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
+    }
+    else
+    {
+        DLOG("---Nothing to lock---");
+        sys_ret = 0;
+    }
+    DLOG("return value for rw_lock_lock is %d\n", sys_ret);
+
+    if (sys_ret < 0) {
+        *ret = -errno;
         DLOG("---lock syscall failed---");
     }
-    else{
+    else {
         *ret = 0;
-         DLOG("---lock syscall succeed---");
+        DLOG("---lock syscall succeed---");
     }
 
     return 0;
 }
 
 
-int watdfs_unlock(int *argTypes, void **args) {
+int watdfs_unlock(int* argTypes, void** args) {
     DLOG("---starting unlock---");
+    return 0;
+    char* short_path = (char*)args[0];
+    rw_lock_mode_t* mode = (rw_lock_mode_t*)args[1];
+    int* ret = (int*)args[2];
 
-    char *short_path = (char *)args[0];
-    rw_lock_mode_t *mode = (rw_lock_mode_t *)args[1];
-    int *ret = (int*)args[2];
+    char* full_path = get_serv_full_path(short_path);
 
     // Initially we set the return code to be 0.
     *ret = 0;
+    int sys_ret = 0;
+    //make system call
+    DLOG("relative and full paths to unlock are %s     %s\n", short_path, full_path);
 
-    int sys_ret = rw_lock_unlock(get_file_lock(short_path), *mode); // rw_lock_unlock(rw_lock_t *lock, rw_lock_mode_t mode)
+    string short_path_str(short_path);
+    if (short_path_str != "/") {
+        sys_ret = rw_lock_unlock(openFiles[short_path_str].lock, *mode); // rw_lock_lock(rw_lock_t *lock, rw_lock_mode_t mode)
+    }
+    else
+    {
+        DLOG("---Nothing to unlock---");
+        sys_ret = 0;
+    }
 
-    if (sys_ret != 0) {
-        *ret = sys_ret > 0 ? -sys_ret : sys_ret; //pthread errors are positive, rw_lock errors negative
+    DLOG("return value for rw_lock_unlock is %d\n", sys_ret);
+    if (sys_ret < 0) {
+        *ret = -errno;
         DLOG("---unlock syscall failed---");
     }
-    else{
+    else {
         *ret = 0;
-         DLOG("---unlock syscall succeed---");
+        DLOG("---unlock syscall succeed---");
     }
 
     return 0;
@@ -161,21 +186,21 @@ int watdfs_unlock(int *argTypes, void **args) {
 
 
 // The server implementation of getattr.
-int watdfs_getattr(int *argTypes, void **args) {
+int watdfs_getattr(int* argTypes, void** args) {
     DLOG("---starting getattr syscall---");
 
     // Get the arguments.
     // The first argument is the path relative to the mountpoint.
-    char *short_path = (char *)args[0];
+    char* short_path = (char*)args[0];
     // The second argument is the stat structure, which should be filled in
     // by this function.
-    struct stat *statbuf = (struct stat *)args[1];
+    struct stat* statbuf = (struct stat*)args[1];
     // The third argument is the return code, which should be set be 0 or -errno.
-    int *ret = (int *)args[2];
+    int* ret;
 
     // Get the local file name, so we call our helper function which appends
     // the server_persist_dir to the given path.
-    char *full_path = get_full_path(short_path);
+    char* full_path = get_serv_full_path(short_path);
 
     // Initially we set the return code to be 0.
     *ret = 0;
@@ -183,30 +208,44 @@ int watdfs_getattr(int *argTypes, void **args) {
     //TODO: Make the stat system call, which is the corresponding system call needed
     // to support getattr. You should use the statbuf as an argument to the stat system call.
     //(void)statbuf; //???????????????
-
+    int sys_ret = 0;
     // Let sys_ret be the return code from the stat system call.
     //int sys_ret = 0; // it's the result of the stat system call (file not found, or it was found!)
 //###################ADDED
-    int sys_ret = stat(full_path , statbuf); //fill the statbuf with the desired file status located in full_path
-//###################
+    DLOG("The full path within server watdfs_getattrib is %s\n",full_path);
+    sys_ret = stat(full_path, statbuf); //fill the statbuf with the desired file status located in full_path
+    DLOG("The return code of syscall within server watdfs_getattrib is %d\n", sys_ret);
 
-    if (sys_ret < 0) {
+    //###################
+
+
+    if (sys_ret == -1)
+    {
+        *ret = 0;
+        statbuf->st_atime = (time_t)100000;
+        statbuf->st_mtime = (time_t)100000;
+        DLOG("---server getattr file exists but -1 \"Operation not permitted\" returned\n---");
+
+    } else if (sys_ret < 0) {
         // If there is an error on the system call, then the return code should
         // be -errno.
         *ret = -errno;
         DLOG("---getattr syscall failed---");
     }
-    else{
+    else {
         *ret = sys_ret;
-        DLOG("---getattr syscall succeed---");
+        args[1] = (void*)statbuf;
+        DLOG("---getattr syscall succeeded---");
     }
+    args[1] = (void*)(statbuf);
+    args[2] = (void*)sys_ret;
 
     // Clean up the full path, it was allocated on the heap.
     free(full_path);
 
-    DLOG("Returning code: %d", *ret);
+    DLOG("Returning code: %d", sys_ret);
     // The RPC call succeeded, so return 0.
-    return 0;
+    return *ret;
 }
 
 
@@ -215,16 +254,16 @@ int watdfs_getattr(int *argTypes, void **args) {
 
 
 
-int watdfs_mknod(int *argTypes, void **args) {
+int watdfs_mknod(int* argTypes, void** args) {
     // Called to create a file.
     DLOG("---starting mknod syscall---");
-    char *short_path = (char *)args[0];
-    mode_t *mode = (mode_t *) args[1]; //it indicate type of the file (regular file, device file, named pipe file, ...)
+    char* short_path = (char*)args[0];
+    mode_t* mode = (mode_t*)args[1]; //it indicate type of the file (regular file, device file, named pipe file, ...)
     //and what permissions it should have (who can read, write, or execute it, ...)
-    dev_t *dev = (dev_t *) args[2]; // for special device file, it provide information about that device here.
-    int *ret = (int *)args[3]; //return code
+    dev_t* dev = (dev_t*)args[2]; // for special device file, it provide information about that device here.
+    int* ret = (int*)args[3]; //return code
 
-    char *full_path = get_full_path(short_path);
+    char* full_path = get_serv_full_path(short_path);
 
 
 
@@ -232,7 +271,7 @@ int watdfs_mknod(int *argTypes, void **args) {
     *ret = 0;
     // sys_ret is the return code from the stat system call
     //int sys_ret = 0;
-    int sys_ret = mknod(full_path , *mode , *dev); //system call
+    int sys_ret = mknod(full_path, *mode, *dev); //system call
 
     if (sys_ret < 0) {
         // If there is an error on the system call, then the return code should
@@ -240,7 +279,7 @@ int watdfs_mknod(int *argTypes, void **args) {
         *ret = -errno;
         DLOG("---mknode syscall failed---");
     }
-    else{
+    else {
         *ret = sys_ret;
         DLOG("---mknod syscall succeed---");
     }
@@ -256,67 +295,70 @@ int watdfs_mknod(int *argTypes, void **args) {
 
 
 
-int watdfs_open(int *argTypes, void **args) {
+int watdfs_open(int* argTypes, void** args) {
     DLOG("---starting open syscall---");
 
-    char *short_path = (char *)args[0];
-    struct fuse_file_info * fi = (struct fuse_file_info *) args[1];
-    int *ret = (int *)args[2];
-    char *full_path = get_full_path(short_path);
-    string str_path (short_path);
+    char* short_path = (char*)args[0];
+    struct fuse_file_info* fi = (struct fuse_file_info*)args[1];
+    int* ret = (int*)args[2];
+    int return_value = 0;
+    char* full_path = get_serv_full_path(short_path);
+    string str_path(short_path);
     *ret = 0;
 
-//-------------------------------------------------------------------------------ADDED
-    //held until the mode is recorded, so that two writers cannot both pass the check
-    pthread_mutex_lock(&openFilesMutex);
-
-   if(file_is_open_in_write_mode(short_path) ) { //writer conflict
-        if(file_mode_is_write(fi->flags)){
-            DLOG("---file is already opened in the write mode on the server side---");
-            *ret = -EACCES;
-            pthread_mutex_unlock(&openFilesMutex);
-            free(full_path);
-            return 0;
-        }
+    //-------------------------------------------------------------------------------ADDED
+    if (is_file_open_in_write_mode(short_path)) { //writer conflict
+        DLOG("---file is already opened in the write mode on the server side---");
+        *ret = -EACCES;
+        return 0;
     }
 
-    int sys_ret = open(full_path, fi -> flags); 
+    if (!is_file_open(short_path)) {
+        //initializes a new lock
+        rw_lock_t* lock = new rw_lock_t;
+        rw_lock_init(lock);
+        openFiles[str_path].lock = lock;
+    }
+
+    int sys_ret = open(full_path, fi->flags);
 
     if (sys_ret < 0) {
         DLOG("---open syscall failed---");
         *ret = -errno;
     }
-    else{
-        fi->fh = sys_ret; // pass the opened file desriptor to the fh flag of the fi (fi->fd)
-        DLOG("---open syscall succeed! file descriptor is: %d" , sys_ret);
-        if(file_mode_is_write(fi->flags)){
-            openFiles[str_path].file_mode = fi->flags;
-        }
+    else {
+            
+        
+            fi->fh = sys_ret; // pass the opened file desriptor to the fh flag of the fi (fi->fd)
+            args[1] = (void*)fi;
+            DLOG("---open syscall succeeded! file descriptor is: %d", sys_ret);
+            if (client_file_mode_is_write(fi->flags)) {
+                openFiles[str_path].file_mode = fi->flags;
+            }
     }
-    pthread_mutex_unlock(&openFilesMutex);
 
     // Clean up the full path, it was allocated on the heap.
     free(full_path);
 
     DLOG("Returning code: %d", *ret);
 
-    return 0;
+    return sys_ret;
 }
 
 
 
 
 
-int watdfs_release(int *argTypes, void **args) {  //release fun in FUSE is like calling close on the open file descriptor
+int watdfs_release(int* argTypes, void** args) {  //release fun in FUSE is like calling close on the open file descriptor
     // Called during close, but possibly asynchronously.
     DLOG("---starting release syscall---");
 
-    char *short_path = (char *) args[0]; //path
-    struct fuse_file_info * fi = (struct fuse_file_info *) args[1]; //fi
-    int *ret = (int *)args[2];//retcode
+    char* short_path = (char*)args[0]; //path
+    struct fuse_file_info* fi = (struct fuse_file_info*)args[1]; //fi
+    int* ret = (int*)args[2];//retcode
 
-    char *full_path = get_full_path(short_path);
-    string str_path (short_path);
+    char* full_path = get_serv_full_path(short_path);
+    string str_path(short_path);
 
 
     // Initially we set the return code to be 0.
@@ -329,13 +371,12 @@ int watdfs_release(int *argTypes, void **args) {  //release fun in FUSE is like 
         DLOG("---release syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
+	    openFiles.erase(str_path); //remove
         *ret = sys_ret;
         DLOG("---release syscall succeed---");
-        if(file_mode_is_write(fi->flags)){
-            pthread_mutex_lock(&openFilesMutex);
+        if (client_file_mode_is_write(fi->flags)) {
             openFiles[str_path].file_mode = -100;
-            pthread_mutex_unlock(&openFilesMutex);
         }
     }
 
@@ -345,14 +386,14 @@ int watdfs_release(int *argTypes, void **args) {  //release fun in FUSE is like 
     DLOG("Returning code: %d", *ret);
 
     // The RPC call succeeded, so return 0.
-    return 0;
+    return *ret;
 }
 
 
 
 
 // READ AND WRITE DATA
-int watdfs_read(int *argTypes, void **args) {
+int watdfs_read(int* argTypes, void** args) {
     // Read size amount of data at offset of file into buf.
     // Remember that size may be greater than the maximum array size of the RPC
     // library.
@@ -360,34 +401,41 @@ int watdfs_read(int *argTypes, void **args) {
 
 
 
-    char *short_path = (char *)args[0];//path
-    char *buf = (char *) args[1]; //buf
-    size_t *size = (size_t *) args[2]; //size
-    off_t *offset = (off_t *) args[3]; //offset
-    struct fuse_file_info *fi = (struct fuse_file_info *) args[4]; //fi
-    int *ret = (int *)args[5];//retcode
+    char* short_path = (char*)args[0];//path
+    char* buf = (char*)args[1]; //buf
+    size_t* size = (size_t*)args[2]; //size
+    off_t* offset = (off_t*)args[3]; //offset
+    struct fuse_file_info* fi = (struct fuse_file_info*)args[4]; //fi
+    int* ret = (int*)args[5];//retcode
 
 
 
-    char *full_path = get_full_path(short_path);
-
+    char* full_path = get_serv_full_path(short_path);
+    string full_path_str(full_path);
+    string short_path_str(short_path);
 
 
 
     // Initially we set the return code to be 0.
     *ret = 0;
 
-    int sys_ret =0;
+    int sys_ret = 0;
+
+    if (short_path_str != "/") {
+        sys_ret = pread(fi->fh, buf, *size, *offset);
+    }
+    else
+    {
+        DLOG("---Nothing to read---");
+        sys_ret = 0;
+    }
 
 
-    sys_ret =  pread(fi->fh, buf, *size, *offset);
-
-
-    if (sys_ret < 0){
+    if (sys_ret < 0) {
         DLOG("---read syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
         *ret = sys_ret;    //return code should be the number of bytes that we read!
 
         DLOG("---read syscall succeed---");
@@ -400,8 +448,8 @@ int watdfs_read(int *argTypes, void **args) {
 
     DLOG("Returning code: %d", *ret);
 
-    // The RPC call succeeded, so return 0. The number of bytes or -errno is in *ret.
-    return 0;
+    // The RPC call succeeded, so return the number of read bytes.
+    return *ret;
 }
 
 
@@ -409,20 +457,20 @@ int watdfs_read(int *argTypes, void **args) {
 
 
 
-int watdfs_write(int *argTypes, void **args) {
+int watdfs_write(int* argTypes, void** args) {
     // Write size amount of data at offset of file from buf.
     // Remember that size may be greater than the maximum array size of the RPC
     // library.
     DLOG("---starting write syscall---");
 
-    char *short_path = (char *)args[0];//path
-    char *buf = (char *) args[1]; //buf
-    size_t *size = (size_t *) args[2]; //size
-    off_t *offset = (off_t *) args[3]; //offset
-    struct fuse_file_info *fi = (struct fuse_file_info *) args[4]; //fi
-    int *ret = (int *)args[5];//retcode
+    char* short_path = (char*)args[0];//path
+    char* buf = (char*)args[1]; //buf
+    size_t* size = (size_t*)args[2]; //size
+    off_t* offset = (off_t*)args[3]; //offset
+    struct fuse_file_info* fi = (struct fuse_file_info*)args[4]; //fi
+    int* ret = (int*)args[5];//retcode
 
-    char *full_path = get_full_path(short_path);
+    char* full_path = get_serv_full_path(short_path);
 
 
 
@@ -430,13 +478,13 @@ int watdfs_write(int *argTypes, void **args) {
     *ret = 0;
 
     //int sys_ret =0;
-    int sys_ret =  pwrite(fi->fh, buf, *size, *offset);
+    int sys_ret = pwrite(fi->fh, buf, *size, *offset);
 
-    if (sys_ret < 0){
+    if (sys_ret < 0) {
         DLOG("---write syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
         *ret = sys_ret;
         DLOG("---write syscall succeed---");
     }
@@ -448,23 +496,23 @@ int watdfs_write(int *argTypes, void **args) {
 
     DLOG("Returning code: %d", *ret);
 
-    // The RPC call succeeded, so return 0. The number of bytes or -errno is in *ret.
-    return 0;
+    // The RPC call succeeded, so return the number of write bytes.
+    return *ret;
 }
 
 
 
 
 
-int watdfs_truncate(int *argTypes, void **args) {
+int watdfs_truncate(int* argTypes, void** args) {
     // Change the file size to newsize.
     DLOG("---starting truncate syscall---");
 
-    char *short_path = (char *) args[0]; //path
-    off_t *newsize = (off_t *) args[1]; //newsize
-    int *ret = (int *)args[2];//retcode
+    char* short_path = (char*)args[0]; //path
+    off_t* newsize = (off_t*)args[1]; //newsize
+    int* ret = (int*)args[2];//retcode
 
-    char *full_path = get_full_path(short_path);
+    char* full_path = get_serv_full_path(short_path);
 
 
 
@@ -478,7 +526,7 @@ int watdfs_truncate(int *argTypes, void **args) {
         DLOG("---truncate syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
         *ret = sys_ret;
         DLOG("---truncate syscall succeed---");
     }
@@ -499,15 +547,15 @@ int watdfs_truncate(int *argTypes, void **args) {
 
 
 
-int watdfs_fsync(int *argTypes, void **args) {
+int watdfs_fsync(int* argTypes, void** args) {
     // Force a flush of file data.
     DLOG("---starting fsync syscall---");
 
-    char *short_path = (char *) args[0]; //path
-    struct fuse_file_info *fi = (struct fuse_file_info *) args[1]; //fi
-    int *ret = (int *)args[2];//retcode
+    char* short_path = (char*)args[0]; //path
+    struct fuse_file_info* fi = (struct fuse_file_info*)args[1]; //fi
+    int* ret = (int*)args[2];//retcode
 
-    char *full_path = get_full_path(short_path);
+    char* full_path = get_serv_full_path(short_path);
 
 
 
@@ -521,7 +569,7 @@ int watdfs_fsync(int *argTypes, void **args) {
         DLOG("---fsync syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
         *ret = sys_ret;
         DLOG("---fsync syscall succeed---");
     }
@@ -539,15 +587,17 @@ int watdfs_fsync(int *argTypes, void **args) {
 
 
 // CHANGE METADATA
-int watdfs_utimensat(int *argTypes, void **args) {
+int watdfs_utimensat(int* argTypes, void** args) {
     // Change file access and modification times.
     DLOG("---starting utimensat syscall---");
 
-    char *short_path = (char *) args[0]; //path
-    struct timespec *ts = (struct timespec *) args[1]; //ts
-    int *ret = (int *)args[2];//retcode
+    char* short_path = (char*)args[0]; //path
+    DLOG("---short path:%s---",short_path);
 
-    char *full_path = get_full_path(short_path);
+    struct timespec* ts = (struct timespec*)args[1]; //ts
+    int* ret = (int*)args[2];//retcode
+
+    char* full_path = get_serv_full_path(short_path);
 
 
 
@@ -555,13 +605,13 @@ int watdfs_utimensat(int *argTypes, void **args) {
     *ret = 0;
 
     //int sys_ret = 0;
-    int sys_ret = utimensat(0,full_path, ts, 0);//int utimensat(int fd, const char *path, const timespec times[2], int flags)
+    int sys_ret = utimensat(AT_FDCWD, short_path, ts, 0);//int utimensat(int fd, const char *path, const timespec times[2], int flags)
 
     if (sys_ret < 0) {
         DLOG("---utimensat syscall failed---");
         *ret = -errno;
     }
-    else{
+    else {
         *ret = sys_ret;
         DLOG("---utimensat syscall succeed---");
     }
@@ -584,7 +634,7 @@ int watdfs_utimensat(int *argTypes, void **args) {
 
 
 // The main function of the server.
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
     // argv[1] should contain the directory where you should store data on the
     // server. If it is not present it is an error, that we cannot recover from.
 
@@ -599,7 +649,11 @@ int main(int argc, char *argv[]) {
         return -1;
     }
     // Store the directory in a global variable.
-    server_persist_dir = argv[1];
+    if (argv[1] != NULL) {
+        server_persist_dir = argv[1];
+    }
+    string spd(server_persist_dir);
+    DLOG("Server default directory is %s", server_persist_dir);
 
     // TODO: Initialize the rpc library by calling `rpcServerInit`.
     // Important: `rpcServerInit` prints the 'export SERVER_ADDRESS' and
@@ -612,11 +666,11 @@ int main(int argc, char *argv[]) {
 
     // TODO: If there is an error with `rpcServerInit`, it maybe useful to have
     // debug-printing here, and then you should return.
-    if (ret_code < 0 ){
+    if (ret_code < 0) {
         DLOG("there is an error with repServerInt: %d ", ret_code);
         return ret_code;
     }
-    else{
+    else {
         DLOG("repServerInt succeed...");
     }
 
@@ -633,17 +687,17 @@ int main(int argc, char *argv[]) {
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the statbuf.
         argTypes[1] =
-                (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"getattr", argTypes, watdfs_getattr);
+        ret = rpcRegister((char*)"getattr", argTypes, watdfs_getattr);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_getattr registeration failed --- ");
@@ -653,27 +707,27 @@ int main(int argc, char *argv[]) {
     }
 
 
-//watdfs_mknod
+    //watdfs_mknod
     {
         // There are 3 args for the function (see watdfs_client.cpp for more
         // detail).
         int argTypes[5];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the mode.
         argTypes[1] =
-                (1u << ARG_INPUT) | (ARG_INT << 16u);
+            (1u << ARG_INPUT) | (ARG_INT << 16u);
         // The third argument is the dev.
         argTypes[2] =
-                (1u << ARG_INPUT) | (ARG_LONG << 16u);
+            (1u << ARG_INPUT) | (ARG_LONG << 16u);
         // The fourth argument is the retcode.
         argTypes[3] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[4] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"mknod", argTypes, watdfs_mknod);
+        ret = rpcRegister((char*)"mknod", argTypes, watdfs_mknod);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_mknod registeration failed ---");
@@ -682,24 +736,24 @@ int main(int argc, char *argv[]) {
         DLOG("--- watdfs_mknod registeration succeed ---");
     }
 
-//watdfs_open
+    //watdfs_open
     {
         // There are 3 args for the function (see watdfs_client.cpp for more
         // detail).
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the fi.
         argTypes[1] =
-                (1u << ARG_INPUT) | (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"open", argTypes, watdfs_open);
+        ret = rpcRegister((char*)"open", argTypes, watdfs_open);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_open registeration failed ---");
@@ -709,24 +763,24 @@ int main(int argc, char *argv[]) {
         DLOG("--- watdfs_open registeration succeed ---");
     }
 
-//watdfs_release
+    //watdfs_release
     {
         // There are 3 args for the function (see watdfs_client.cpp for more
         // detail).
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the fi.
         argTypes[1] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"release", argTypes, watdfs_release);
+        ret = rpcRegister((char*)"release", argTypes, watdfs_release);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_release registeration failed ---");
@@ -744,10 +798,10 @@ int main(int argc, char *argv[]) {
         int argTypes[7];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the buf.
         argTypes[1] =
-                (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_OUTPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the size.
         argTypes[2] = (1u << ARG_INPUT) | (ARG_LONG << 16u);
         // The forth argument is the offset
@@ -760,7 +814,7 @@ int main(int argc, char *argv[]) {
         argTypes[6] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"read", argTypes, watdfs_read);
+        ret = rpcRegister((char*)"read", argTypes, watdfs_read);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_read registeration failed ---");
@@ -778,10 +832,10 @@ int main(int argc, char *argv[]) {
         int argTypes[7];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the buf.
         argTypes[1] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the size.
         argTypes[2] = (1u << ARG_INPUT) | (ARG_LONG << 16u);
         // The forth argument is the offset
@@ -794,7 +848,7 @@ int main(int argc, char *argv[]) {
         argTypes[6] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"write", argTypes, watdfs_write);
+        ret = rpcRegister((char*)"write", argTypes, watdfs_write);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_write registeration failed ---");
@@ -812,17 +866,17 @@ int main(int argc, char *argv[]) {
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the fi.
         argTypes[1] =
-                (1u << ARG_INPUT) | (ARG_LONG << 16u);
+            (1u << ARG_INPUT) | (ARG_LONG << 16u);
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"truncate", argTypes, watdfs_truncate);
+        ret = rpcRegister((char*)"truncate", argTypes, watdfs_truncate);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_truncate registeration failed ---");
@@ -841,17 +895,17 @@ int main(int argc, char *argv[]) {
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the fi.
         argTypes[1] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"fsync", argTypes, watdfs_fsync);
+        ret = rpcRegister((char*)"fsync", argTypes, watdfs_fsync);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_fsync registeration failed ---");
@@ -869,17 +923,17 @@ int main(int argc, char *argv[]) {
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the ts.
         argTypes[1] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"utimensat", argTypes, watdfs_utimensat);
+        ret = rpcRegister((char*)"utimensat", argTypes, watdfs_utimensat);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_utimensat registeration failed ---");
@@ -890,24 +944,24 @@ int main(int argc, char *argv[]) {
     }
 
 
-//watdfs_lock
+    //watdfs_lock
     {
         // There are 3 args for the function (see watdfs_client.cpp for more
         // detail).
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the mode.
         argTypes[1] =
-                (1u << ARG_INPUT) | (ARG_INT << 16u);
+            (1u << ARG_INPUT) | (ARG_INT << 16u);
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"lock", argTypes, watdfs_lock);
+        ret = rpcRegister((char*)"lock", argTypes, watdfs_lock);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_lock registeration failed ---");
@@ -917,24 +971,24 @@ int main(int argc, char *argv[]) {
         DLOG("--- watdfs_lock registeration succeed ---");
     }
 
-//watdfs_unlock
+    //watdfs_unlock
     {
         // There are 3 args for the function (see watdfs_client.cpp for more
         // detail).
         int argTypes[4];
         // First is the path.
         argTypes[0] =
-                (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
+            (1u << ARG_INPUT) | (1u << ARG_ARRAY) | (ARG_CHAR << 16u) | 1u;
         // The second argument is the mode.
         argTypes[1] =
-                (1u << ARG_INPUT) | (ARG_INT << 16u);
+            (1u << ARG_INPUT) | (ARG_INT << 16u);
         // The third argument is the retcode.
         argTypes[2] = (1u << ARG_OUTPUT) | (ARG_INT << 16u);
         // Finally we fill in the null terminator.
         argTypes[3] = 0;
 
         // We need to register the function with the types and the name.
-        ret = rpcRegister((char *)"unlock", argTypes, watdfs_unlock);
+        ret = rpcRegister((char*)"unlock", argTypes, watdfs_unlock);
         if (ret < 0) {
             // It may be useful to have debug-printing here.
             DLOG("--- watdfs_unlock registeration failed ---");
@@ -951,13 +1005,13 @@ int main(int argc, char *argv[]) {
     // Start the RPC server
     ret_code = rpcExecute();
 
-    if(ret_code < 0){
+    if (ret_code < 0) {
         DLOG("--- rpcExecute failed: %d ---", ret_code);
     }
 
-    
-    for(map<string,struct fileInfo>::iterator it = openFiles.begin(); it!= openFiles.end(); it++){
-       rw_lock_destroy(it->second.lock);
+
+    for (map<string, struct fileInfo>::iterator it = openFiles.begin(); it != openFiles.end(); it++) {
+        rw_lock_destroy(it->second.lock);
     }
 
 
@@ -970,13 +1024,4 @@ int main(int argc, char *argv[]) {
 
 
 
-
-//struct rw_lock_t lock = RW_LOCK_INITIALIZER;
-//rw_lock_init(&lock); //main
-
-//rw_lock_lock(&lock);
-//rpcCall("read", argType, arg);
-//rw_lock_unlock(&lock);
-
-//rw_lock_destroy(&lock);
 
