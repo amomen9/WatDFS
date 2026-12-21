@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 INTERVAL = 2
 EXPIRED = INTERVAL + 0.3
-LONG_INTERVAL = 4  # for the reader in freshness: one RPC can take 44 ms on one machine, and an open and a close need about 25
+LONG_INTERVAL = 4  # for the reader in freshness: one RPC can take 88 ms on one machine, and an open and a close need about 25
 
 
 # One server and its clients, each with a cache and a mount directory of its own.
