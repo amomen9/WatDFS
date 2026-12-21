@@ -56,15 +56,15 @@
 \usepackage{mathtools}
 \usepackage{amsthm}
 \usepackage{ dsfont }
-
-
-
+\usepackage[capitalize,noabbrev]{cleveref} % \cref, after hyperref and amsthm
 
 % preamble.tex belongs to the one-column assignment (geometry, lmodern, its
 % own hyperref options) and breaks the ICML layout, so it is not loaded here.
 % \input{preamble}
 
 \icmltitlerunning{WatDFS System Manual}
+
+\renewcommand{\arraystretch}{1.15} % some air between the table rows
 
 \begin{document}
 
@@ -75,10 +75,9 @@
 \icmlauthor{Ali Momen}{aff}
 \end{icmlauthorlist}
 
-% To fill in: affiliation and email.
-\icmlaffiliation{aff}{[affiliation]}
+\icmlaffiliation{aff}{CS 454/654 Distributed Systems, University of Waterloo}
 
-\icmlcorrespondingauthor{Ali Momen}{[email]}
+\icmlcorrespondingauthor{Ali Momen}{amomen [at] gmail [dot] com}
 
 \icmlkeywords{distributed file system, FUSE, RPC, client-side caching, upload/download model}
 
@@ -89,120 +88,167 @@
 \printAffiliationsAndNotice{}
 
 \begin{abstract}
+WatDFS is a small distributed file system: an application works on a mounted directory, and the files live on a remote server. This manual describes its upload/download version, in which a client copies a whole file into a local cache, works on the copy and writes it back. We explain how a file is copied in both directions, how a copy stays atomic, how the client decides that a cached file is out of date, and how each file gets one writer at most. All operations of the specification work. In 26 end-to-end tests every result was as expected. In a stress test with 4,396 uploads, none of 4,203 concurrent reads saw a half-written file, while the same test failed within half a second once the locks were switched off.
 \end{abstract}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Introduction}\label{sec:introduction}
-% The path of one file operation: application, FUSE, client library, RPC,
-% server (specification, Section 2), and what A3 adds to the remote access
-% model of A2.
+An application calls \texttt{open}, \texttt{read} or \texttt{write} on a file in the mount directory. The kernel passes the call to FUSE (Filesystem in Userspace) \citep{libfuse}, and FUSE calls our client library. The client reaches the server through remote procedure calls (RPCs) \citep{birrell1984implementing}. In Assignment 2 every file operation was one RPC, so the server saw each read and write. That is simple, but every operation pays for the network, and nothing is reused.
 
-% Conflict of Interest Disclosure (ICML 2026 author instructions):
-% "Conflicts of interest must be disclosed in a paragraph titled Conflict of
-% Interest Disclosure appearing as the last paragraph of introduction."
-% "If you do not have any financial conflicts of interest, do not include
-% this paragraph." Example: "The author <author initials> is employed by
-% <company>, which leads the development of <model name>, which was among the
-% ones evaluated in this paper."
-% \paragraph{Conflict of Interest Disclosure.}
-% Conflict of Interest Disclosure
+In Assignment 3 the client works on whole files in a local cache, as in the Andrew file system \citep{howard1988scale}. Reads and writes become local system calls, but two problems appear. The cached copy can become old, and a copy that is under way can meet another one. We solve the first with a time limit on cached copies, as in the Network File System (NFS) \citep{sandberg1985nfs}, and the second with a reader-writer lock per file \citep{courtois1971concurrent}. \Cref{sec:design} describes both, and \cref{sec:testing} tests whether they hold with several clients at once.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Item 1 of Section 7.3. Every functionality below is marked separately.
 \section{Design Choices}\label{sec:design}
+The client keeps one table, \texttt{openFiles}, with an entry for every file that is open. An entry holds the open mode, the descriptor of the cached copy, the descriptor on the server (writers only) and $T_c$, the time at which the copy was last known to be valid. An entry is made at the end of a successful open and removed by release, so ``the file is open'' and ``the file has an entry'' mean the same.
 
 \subsection{File Transfer from Server to Client}
 \label{sec:design-download}
-% All the steps, in order (specification, Section 7.2.2): download_from_server
-% in A3/watdfs_client.cpp.
+A download runs when a file is opened, and again when a read finds an old copy. The function \texttt{download\_from\_server} takes these steps:
+\begin{enumerate}
+\setlength{\itemsep}{0pt}
+\item Take the read lock of the file with the \texttt{lock} RPC.
+\item Get the attributes of the file with \texttt{getattr} and open it on the server with \texttt{O\_RDONLY}.
+\item Open the cached copy and truncate it to 0 bytes. It is created if it does not exist.
+\item Read the file from the server and write it to the cached copy in pieces of at most 65,535 bytes, the largest array that an RPC can carry.
+\item Give the copy the modification time and the permissions of the server's file.
+\item Close the file on both sides and release the lock with the \texttt{unlock} RPC.
+\end{enumerate}
+Step 2 comes before step 3 on purpose: if the file was deleted or may not be read, the old copy is still intact. The pieces keep the memory use at 64 KB for any file size. A file of $S$ bytes costs $5 + \lceil S/65535 \rceil$ RPCs.
 
 \subsection{File Transfer from Client to Server}
 \label{sec:design-upload}
-% All the steps, in order: upload_to_server in A3/watdfs_client.cpp, and which
-% calls trigger it (release, fsync, and the end of a write call that is not
-% fresh).
+An upload runs at every release of a writer, at \texttt{fsync}, and at the end of a write call whose copy is no longer fresh (\cref{sec:design-cache}). The function \texttt{upload\_to\_server} takes these steps:
+\begin{enumerate}
+\setlength{\itemsep}{0pt}
+\item Take the write lock of the file with the \texttt{lock} RPC.
+\item Open the cached copy and get its attributes.
+\item Truncate the file on the server to 0 bytes.
+\item Read the cached copy and write it to the server in pieces of at most 65,535 bytes, through the descriptor that the writer has held on the server since its open.
+\item Set the modification time of the server's file to that of the cached copy with \texttt{utimensat}.
+\item Close the cached copy and release the lock with the \texttt{unlock} RPC.
+\end{enumerate}
+Step 5 is skipped after an error. Equal times would tell the next check that both copies are the same. An upload costs $4 + \lceil S/65535 \rceil$ RPCs. After \texttt{fsync} the client also calls the \texttt{fsync} RPC, so that the data are on the server's disk when the call returns.
 
 \subsection{Atomic File Transfers}
 \label{sec:design-atomic}
-% The lock and unlock RPCs and the reader-writer lock per file
-% (specification, Sections 7.1.4 and 7.2.4).
+A transfer takes several RPCs, and the server runs RPCs of different clients at the same time. The server therefore keeps one reader-writer lock per file, taken from the provided \texttt{rw\_lock} code, and the RPCs \texttt{lock(path, mode)} and \texttt{unlock(path, mode)} give clients access to it. Downloads take it in read mode, so many clients can download at once. Uploads take it in write mode, so an upload runs alone. Another client then sees all of an upload or none of it.
+
+Three details matter. The lock of a file is created once and never replaced, because two clients that wait on different lock objects would not exclude each other. The table that holds the locks is guarded by a mutex, but the mutex is not held while a client waits for a lock, since one waiting client would then stop all others. Finally, a transfer that fails still releases its lock, and the first error is the one that is returned.
 
 \subsection{Cache Invalidation}
 \label{sec:design-cache}
-% All the steps of the freshness check, with T, Tc, t, T_client and T_server
-% defined first (specification, Sections 7.1.5 and 7.1.6): freshness_check in
-% A3/watdfs_client.cpp. Reads and writes differ, and so do open and unopened
-% files.
+Let $T$ be the current time, $T_c$ the time of the last validation, $t$ the cache interval, and $T_{\text{client}}$ and $T_{\text{server}}$ the modification times of the two copies. The cached copy is fresh if
+\begin{equation}
+(T - T_c) < t \quad\text{or}\quad T_{\text{client}} = T_{\text{server}}.
+\label{eq:fresh}
+\end{equation}
+The first condition needs no RPC, so \texttt{freshness\_check} tests it first. Only if it fails does the client ask for $T_{\text{server}}$ with \texttt{getattr}. If the times are equal down to the nanosecond, $T_c$ becomes $T$. For example, with $t = 5$ s and $T_c = 100$ s, a read at $T = 103$ s is served locally, and a read at $T = 106$ s first compares the modification times. We take $T$ from a clock that never jumps and that counts fractions of a second. With whole seconds, an interval could end up to one second early.
+
+What happens with an old copy depends on how the file is open:
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\item \textbf{Open for reading.} The check runs before \texttt{read} and \texttt{getattr}. An old copy is downloaded again, and $T_c$ is renewed.
+\item \textbf{Open for writing.} Reads use the local copy without a check, because no other client can change the file and a download would destroy the local changes. The check runs at the end of \texttt{write}, \texttt{truncate} and \texttt{utimensat}. If the copy is not fresh, it is uploaded and $T_c$ is renewed, so a long series of writes causes about one upload per interval.
+\item \textbf{Not open.} \texttt{getattr}, \texttt{truncate} and \texttt{utimensat} open the file themselves, do their work on the copy and release it. The open downloads the file, and the release uploads it after a change.
+\end{itemize}
 
 \subsection{Mutual Exclusion on the Client}
 \label{sec:design-mutex-client}
-% One open per file, and EMFILE before EACCES (specification, Section 7.1.3).
+The first step of \texttt{watdfs\_cli\_open} looks for the file in \texttt{openFiles} and returns \texttt{-EMFILE} if it is there. No RPC has been made at that point, so \texttt{-EMFILE} always comes before the \texttt{-EACCES} of the server. A call that would change a file that is open for reading also returns \texttt{-EMFILE}. Release removes the entry as its last step. An application that opens a file right after closing it can therefore get \texttt{EMFILE} while the upload is still running, and has to try again.
 
 \subsection{Mutual Exclusion on the Server}
 \label{sec:design-mutex-server}
-% Many readers, one writer (specification, Sections 7.1.2 and 7.2.3).
+The server stores for each file whether a writer has it open. The \texttt{open} RPC tests and sets this mark in one step under the mutex, so two clients cannot both find the file free. The second writer gets \texttt{-EACCES}, while readers are always let in. The mark is removed if the open itself fails, and otherwise by the \texttt{release} RPC of the writer. The release of a reader leaves it alone.
+
+On the client, a writer opens the file on the server \emph{before} the download. In the opposite order, another writer could finish between the two steps, and its changes would be lost with our first upload. If the download fails, the client releases the file on the server again.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Item 2 of Section 7.3: name each gap and how it would be finished. Marks are
-% given for these descriptions, even when the code is incomplete.
+% Item 2 of Section 7.3: name each gap and how it would be finished.
 \section{Functionality Not Implemented}\label{sec:not-implemented}
+Every operation that the specification asks for is implemented. The following cases go beyond its assumptions, and the system does not handle them.
+
+\paragraph{Limitations.}
+(1) A client that crashes keeps its locks and its writer mark, so its file stays blocked until the server restarts. (2) An upload that fails halfway, for example on a full disk, returns the error, but leaves an incomplete file on the server until the next successful upload. (3) Linux updates modification times in steps of a few milliseconds. Two uploads whose last writes fall in the same step have equal times, and a reader that downloaded the first would keep it. (4) The lock of a file stays in memory after the file is deleted.
+
+\paragraph{Future work.}
+We would finish these points as follows. (1) Give each lock and each writer mark an owner and an expiry time that the client renews, and free them on the server when it passes. (2) Upload into a temporary file and rename it over the old one as the last step, still under the write lock. (3) Let the server count the uploads of each file, and compare this version number instead of the modification times. (4) Remove an entry from the table once no client uses or waits for its lock.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Item 3 of Section 7.3: only the codes the code returns itself, not the ones
-% passed on from a system call. In A3 these are EACCES, EBADF, EINVAL, EIO, EISDIR
-% and EMFILE. A table fits: code, function, condition.
+% Item 3 of Section 7.3: only the codes the code returns itself.
 \section{Error Codes}\label{sec:error-codes}
+\Cref{tab:errors} lists the codes that our own code returns. All other errors come from a system call on the client or the server and are passed on as \texttt{-errno}.
+
+\begin{table}[ht]
+\caption{Error codes returned by WatDFS itself, with the side that returns them and the condition. They are returned as negative numbers.}
+\label{tab:errors}
+\centering
+\footnotesize
+\begin{tabular}{|l|l|>{\raggedright\arraybackslash}p{4.6cm}|}
+\hline
+\textbf{Code} & \textbf{Side} & \textbf{Condition} \\ \hline
+\texttt{EMFILE} & client & \texttt{open}: the file is already open at this client \\ \hline
+\texttt{EMFILE} & client & \texttt{mknod}, \texttt{write}, \texttt{truncate}, \texttt{utimensat}, \texttt{fsync}: the file is open for reading only \\ \hline
+\texttt{EACCES} & server & \texttt{open} for writing: another client has the file open for writing \\ \hline
+\texttt{EBADF} & client & \texttt{read}, \texttt{write}, \texttt{fsync}, \texttt{release}: the file is not open; \texttt{read}: it is open for writing only \\ \hline
+\texttt{EISDIR} & client & \texttt{open}: the path is a directory or another file that is not a regular one \\ \hline
+\texttt{EIO} & client & a transfer moved fewer bytes than the file holds \\ \hline
+\texttt{EINVAL} & client & the RPC itself failed, for example because the server is gone \\ \hline
+\end{tabular}
+\end{table}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Item 4 of Section 7.3: at least two different ways of testing, with steps
-% (e.g. the series of system calls). The subsections follow the functionality
-% listed in Section 7.7, item 3.
+% Item 4 of Section 7.3: at least two different ways of testing, with steps.
 \section{Testing}\label{sec:testing}
+We tested in three ways: step-by-step tests with known answers, stress tests with clients that compete, and runs with sanitizers. The program \texttt{tests/run\_tests.py} makes the first two, and the third repeats them with specially compiled binaries.
 
 \subsection{Test Setup}
 \label{sec:testing-setup}
-% Machines, number of clients, cache interval, and that a failed open with
-% EMFILE is retried in the test program (release is asynchronous).
+The program starts a real server and one or two real clients, each with its own cache and mount directory, on one Linux machine (Ubuntu under WSL 2). It makes system calls in the mount directories and compares their results with the files in the server's directory. The cache interval is 2 s unless stated otherwise. An open that fails with \texttt{EMFILE} right after a close is repeated. On one machine a \texttt{getattr} RPC takes about 88 ms, because small messages wait for an acknowledgement. The numbers below come from runs with the socket option \texttt{TCP\_NODELAY}, which brings this down to 0.2 ms and gives the stress tests more rounds. All tests also passed without it.
 
 \subsection{Mutual Exclusion and Concurrent Readers}
 \label{sec:testing-mutex}
-% Section 7.7, items 3(a) and 3(b).
+\textbf{Steps.} (1) Client 1 opens a file with \texttt{O\_RDWR}. (2) Client 2 opens it with \texttt{O\_WRONLY} and gets \texttt{EACCES}. (3) Client 2 opens it with \texttt{O\_RDONLY} and reads the content. (4) While it is open, client 2 opens it again for writing and gets \texttt{EMFILE}, not \texttt{EACCES}. (5) Both close the file. (6) Client 2 opens it for writing and succeeds.
+
+\textbf{Stress.} Two clients opened the same file for writing in a loop for 5 s. They succeeded 367 and 356 times and never held the file at the same time.
 
 \subsection{Atomicity of Transfers}
 \label{sec:testing-atomic}
-% Section 7.7, item 3(c).
+\textbf{Steps.} (1) Client 1 overwrites a file of 100,000 bytes, two RPC arrays, with one repeated letter and calls \texttt{fsync}. It repeats this for 8 s and switches between A and B. (2) Client 2 runs with $t = 0$, so that every read checks the server, and reads the whole file in a loop. (3) Each result must have the full length and hold a single letter.
+
+Client 1 made 4,396 uploads. All 4,203 reads were complete and unmixed, and the letter changed 3,480 times between reads, so the reads did fall between uploads. As a control we let the \texttt{lock} and \texttt{unlock} RPCs do nothing. The test then failed after 0.4 s, when a download found fewer bytes than the file should have.
 
 \subsection{Cache Freshness and Flushing}
 \label{sec:testing-cache}
-% Section 7.7, items 3(d) and 3(e).
+\textbf{Reading, with} $t = 4$ \textbf{s.} (1) Client 2 opens a file that holds ``old'' and keeps it open. (2) Client 1 replaces the content by ``new'' and closes. (3) Client 2 reads at once and still gets ``old'', and its log shows no RPC. (4) After 4.3 s it reads again and gets ``new''. (5) After 4.3 s more it reads once more, and the log shows a single \texttt{getattr}, since the times are now equal.
+
+\textbf{Writing.} (1) A client opens a file for writing and writes ``1''. The server's file stays empty. (2) After 2.3 s it writes ``2'', and the server's file holds ``12'' when the call returns. (3) It writes ``3'' at once, and the server's file does not change. (4) It closes the file, and the server's file becomes ``123''. A second test replaces the wait in step 2 by \texttt{fsync}, which uploads immediately.
+
+\subsection{Other Tests and Sanitizers}
+\label{sec:testing-other}
+\Cref{tab:tests} summarizes the 26 tests. We also ran all of them with the address and undefined-behaviour sanitizers on both programs, and with the thread sanitizer on the server. These tools report memory errors and data races while the program runs. They found nothing in our code. The two reports that they did give, a small memory leak and a wrong unlock in the logger, are in the provided libraries.
+
+\begin{table}[ht]
+\caption{The 26 end-to-end tests by subject. Every test gave the expected result. The steps of each one are in \texttt{results/A3/tests/tests.xlsx}.}
+\label{tab:tests}
+\centering
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{5.9cm}|c|}
+\hline
+\textbf{Subject} & \textbf{Tests} \\ \hline
+Create, open, read, write, append, offsets, empty files, subdirectories, sizes around 65,535 bytes & 9 \\ \hline
+Attributes, times, truncate, \texttt{fsync} & 3 \\ \hline
+Missing files, permissions & 2 \\ \hline
+One open per client, one writer, many readers, changes to a file open for reading & 5 \\ \hline
+Freshness, periodic upload, reads of a writer & 4 \\ \hline
+Failed download and failed upload & 2 \\ \hline
+Atomic transfers & 1 \\ \hline
+\end{tabular}
+\end{table}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Conclusion}\label{sec:conclusion}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Software and Data (optional; text from the ICML 2026 example paper):
-% If a paper is accepted, we strongly encourage the publication of software and
-% data with the camera-ready version of the paper whenever appropriate. This can
-% be done by including a URL in the camera-ready copy. However, do not include
-% URLs that reveal your institution or identity in your submission for review.
-% Instead, provide an anonymous URL or upload the material as "Supplementary
-% Material" into the OpenReview reviewing system. Note that reviewers are not
-% required to look at this material when writing their review.
-% \section*{Software and Data}
-% Software and Data
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Acknowledgements should only appear in the accepted version.
-% Text from the ICML 2026 example paper: Do not include acknowledgements in the
-% initial version of the paper submitted for blind review. If a paper is
-% accepted, the final camera-ready version can (and usually should) include
-% acknowledgements. Such acknowledgements should be placed at the end of the
-% section, in an unnumbered section that does not count towards the paper page
-% limit. Typically, this will include thanks to reviewers who gave useful
-% comments, to colleagues who contributed to the ideas, and to funding agencies
-% and corporate sponsors that provided financial support.
-% \section*{Acknowledgements}
-% Acknowledgements
+WatDFS gives an application normal file calls on remote files, with whole-file caching, atomic transfers and one writer per file. What we learned is that the order of the steps matters more than the steps themselves. A writer must be registered on the server before it downloads, attributes must be read before the old copy is emptied, and times may be made equal only after a complete upload. We also learned to test the tests: only the control run without locks showed that the atomicity test can fail at all. The most useful next step is an expiry time on locks, because a crashed client is the one case that blocks others for good.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % REFERENCES: right after the conclusion, no page of their own.
