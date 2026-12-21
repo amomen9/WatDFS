@@ -1323,7 +1323,7 @@ int watdfs_cli_getattr(void *userdata, const char *path, struct stat *statbuf) {
     else{
         DLOG("---file is already open in client side---");
         //check opend file mode
-        int file_mode = (gd->openFiles)[str_path].open_mode & O_RDONLY;
+        int file_mode = (gd->openFiles)[str_path].open_mode & O_ACCMODE; //O_RDONLY is 0, so it cannot be used as a mask
         if(file_mode == O_RDONLY){
             DLOG("---file is already open in O_RDONLY mode in watdfs_cli_getattr function---");
             //check file freshness
@@ -1545,7 +1545,7 @@ int watdfs_cli_write(void *userdata, const char *path, const char *buf, size_t s
 
         //get the file open mode
         int mode = (gd->openFiles)[str_path].open_mode;
-        if ((mode & O_RDONLY) == O_RDONLY){ //file is open in O_RDONLY mode
+        if ((mode & O_ACCMODE) == O_RDONLY){ //file is open in O_RDONLY mode
             DLOG("---file is open in O_RDONLY mode in watdfs_cli_write function, you have no permission for write on it---");
             return -EMFILE;
         }
@@ -1631,7 +1631,7 @@ int watdfs_cli_truncate(void *userdata, const char *path, off_t newsize) {
 
     else{ //file is already open in client side
         int open_mode = gd->openFiles[str_path].open_mode;
-        if ((open_mode & O_RDONLY ) == O_RDONLY){//flag is O_RDONLY
+        if ((open_mode & O_ACCMODE) == O_RDONLY){//flag is O_RDONLY
             DLOG("---file is open in O_RDONLY mode in watdfs_cli_truncate, so cant apply truncate---");
             delete cli_file_path;
             return -EMFILE;
@@ -1682,7 +1682,7 @@ int watdfs_cli_fsync(void *userdata, const char *path, struct fuse_file_info *fi
     }
     else { //file is open in client side
 
-        if(((gd->openFiles[str_path].open_mode) & O_RDONLY )== O_RDONLY){//flag is O_RDONLY
+        if(((gd->openFiles[str_path].open_mode) & O_ACCMODE) == O_RDONLY){//flag is O_RDONLY
             DLOG("---file is open in O_RDONLY mode in watdfs_cli_fsync, so file won't be modified to apply fsync---");
             return -EMFILE;
         }
@@ -1754,7 +1754,7 @@ int watdfs_cli_utimensat(void *userdata, const char *path, const struct timespec
 
 // 1: check if the file is not open on the client
     if(check_file_is_open((void *)userdata, path)){
-       if((((gd->openFiles)[str_path].open_mode) & O_RDONLY )== O_RDONLY){//flag is O_RDONLY
+       if((((gd->openFiles)[str_path].open_mode) & O_ACCMODE) == O_RDONLY){//flag is O_RDONLY
             DLOG("---file is open in O_RDONLY mode in watdfs_cli_utimensat, permission denied for utimensat---");
             return -EMFILE;
         }
